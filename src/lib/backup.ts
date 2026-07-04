@@ -30,6 +30,18 @@ const BACKUP_TABLES = [
   "site_settings",
 ] as const;
 
+// Deterministic pagination order for each table: its primary-key column(s).
+// Without an explicit ORDER BY, Postgres gives no stable ordering across the
+// paged requests below, so tables >PAGE rows could silently duplicate or drop
+// rows between pages. Tables without a surrogate `id` list their natural or
+// composite PK; everything else defaults to ["id"].
+const ORDER_KEYS: Partial<Record<(typeof BACKUP_TABLES)[number], string[]>> = {
+  post_tags: ["post_id", "tag_id"],
+  reactions: ["post_id", "user_id"],
+  bookmarks: ["user_id", "post_id"],
+  media: ["path"],
+};
+
 const PAGE = 1000; // Supabase caps a select at 1000 rows — page through.
 const KEEP_RUNS = 14; // retain the last N backup runs; older ones are pruned.
 
@@ -51,12 +63,12 @@ export async function runBackup(bucket: R2Like): Promise<BackupResult> {
 
   for (const table of BACKUP_TABLES) {
     const lines: string[] = [];
+    const orderKeys = ORDER_KEYS[table] ?? ["id"];
     let from = 0;
     for (;;) {
-      const { data, error } = await admin
-        .from(table)
-        .select("*")
-        .range(from, from + PAGE - 1);
+      let query = admin.from(table).select("*");
+      for (const col of orderKeys) query = query.order(col, { ascending: true });
+      const { data, error } = await query.range(from, from + PAGE - 1);
       if (error) return { ok: false, error: `${table}: ${error.message}` };
       const rows = (data ?? []) as unknown[];
       for (const row of rows) lines.push(JSON.stringify(row));
