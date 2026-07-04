@@ -74,52 +74,63 @@ const DEFAULT_SETTINGS: SiteSettings = {
 // Settings are private (RLS blocks non-service-role), so read with the admin
 // client. Safe to call from admin server components / routes and the
 // (already service-role) comment route.
-//
-// Fail-safe: returns DEFAULT_SETTINGS on ANY error. This is what keeps the read
-// from throwing when the secret key is absent (e.g. build-time prerendering of
-// static pages, where createAdminClient() would otherwise throw) and hardens
-// every page against a transient settings-read failure. Code defaults are the
-// safety net, so defaulting here is consistent + safe.
+
+// Strict variant: throws on a failed read instead of defaulting. For callers
+// where code defaults are the WRONG failure mode — e.g. comment moderation,
+// where defaulting require_comment_approval to false would fail OPEN and let
+// comments bypass approval during a transient DB error. A missing row (fresh
+// install) is still fine — only actual read errors throw.
+export async function getSettingsStrict(): Promise<SiteSettings> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("site_settings")
+    .select(
+      "require_comment_approval, notify_on_comment, rate_limit_seconds, max_links_per_comment, brand_icon_path, brand_icon_version, site_name, site_description, contact_email, site_locale, theme_overrides, theme_default, auto_newsletter_on_publish, auto_newsletter_include_authors, home_intro, home_intro_enabled, bulk_publish_sends_newsletter, newsletter_prompt_trigger, newsletter_prompt_scroll_pct, newsletter_prompt_delay_seconds, newsletter_prompt_redisplay_days, contact_enabled",
+    )
+    .eq("id", true)
+    .maybeSingle();
+  if (error) throw error;
+  return {
+    require_comment_approval: data?.require_comment_approval ?? false,
+    notify_on_comment: data?.notify_on_comment ?? true,
+    rate_limit_seconds: data?.rate_limit_seconds ?? 15,
+    max_links_per_comment: data?.max_links_per_comment ?? 3,
+    brand_icon_path: data?.brand_icon_path ?? null,
+    brand_icon_version: data?.brand_icon_version ?? 0,
+    site_name: data?.site_name ?? null,
+    site_description: data?.site_description ?? null,
+    contact_email: data?.contact_email ?? null,
+    site_locale: data?.site_locale ?? null,
+    theme_overrides: (data?.theme_overrides as ThemeOverrides | undefined) ?? {},
+    theme_default: (data?.theme_default as ThemeOverrides | undefined) ?? {},
+    auto_newsletter_on_publish: data?.auto_newsletter_on_publish ?? false,
+    auto_newsletter_include_authors:
+      data?.auto_newsletter_include_authors ?? false,
+    home_intro: data?.home_intro ?? null,
+    home_intro_enabled: data?.home_intro_enabled ?? false,
+    bulk_publish_sends_newsletter: data?.bulk_publish_sends_newsletter ?? false,
+    newsletter_prompt_trigger:
+      (data?.newsletter_prompt_trigger as NewsletterPromptTrigger | undefined) ??
+      "off",
+    newsletter_prompt_scroll_pct: data?.newsletter_prompt_scroll_pct ?? 50,
+    newsletter_prompt_delay_seconds:
+      data?.newsletter_prompt_delay_seconds ?? 30,
+    newsletter_prompt_redisplay_days:
+      data?.newsletter_prompt_redisplay_days ?? 30,
+    contact_enabled: data?.contact_enabled ?? true,
+  };
+}
+
+// Fail-safe wrapper: returns DEFAULT_SETTINGS on ANY error. This is what keeps
+// the read from throwing when the secret key is absent (e.g. build-time
+// prerendering of static pages, where createAdminClient() would otherwise
+// throw) and hardens every page against a transient settings-read failure.
+// Code defaults are the safety net, so defaulting here is consistent + safe —
+// EXCEPT for moderation-critical flags: use getSettingsStrict() where failing
+// open would be wrong (see the comment POST route).
 export async function getSettings(): Promise<SiteSettings> {
   try {
-    const admin = createAdminClient();
-    const { data } = await admin
-      .from("site_settings")
-      .select(
-        "require_comment_approval, notify_on_comment, rate_limit_seconds, max_links_per_comment, brand_icon_path, brand_icon_version, site_name, site_description, contact_email, site_locale, theme_overrides, theme_default, auto_newsletter_on_publish, auto_newsletter_include_authors, home_intro, home_intro_enabled, bulk_publish_sends_newsletter, newsletter_prompt_trigger, newsletter_prompt_scroll_pct, newsletter_prompt_delay_seconds, newsletter_prompt_redisplay_days, contact_enabled",
-      )
-      .eq("id", true)
-      .maybeSingle();
-    return {
-      require_comment_approval: data?.require_comment_approval ?? false,
-      notify_on_comment: data?.notify_on_comment ?? true,
-      rate_limit_seconds: data?.rate_limit_seconds ?? 15,
-      max_links_per_comment: data?.max_links_per_comment ?? 3,
-      brand_icon_path: data?.brand_icon_path ?? null,
-      brand_icon_version: data?.brand_icon_version ?? 0,
-      site_name: data?.site_name ?? null,
-      site_description: data?.site_description ?? null,
-      contact_email: data?.contact_email ?? null,
-      site_locale: data?.site_locale ?? null,
-      theme_overrides: (data?.theme_overrides as ThemeOverrides | undefined) ?? {},
-      theme_default: (data?.theme_default as ThemeOverrides | undefined) ?? {},
-      auto_newsletter_on_publish: data?.auto_newsletter_on_publish ?? false,
-      auto_newsletter_include_authors:
-        data?.auto_newsletter_include_authors ?? false,
-      home_intro: data?.home_intro ?? null,
-      home_intro_enabled: data?.home_intro_enabled ?? false,
-      bulk_publish_sends_newsletter:
-        data?.bulk_publish_sends_newsletter ?? false,
-      newsletter_prompt_trigger:
-        (data?.newsletter_prompt_trigger as NewsletterPromptTrigger | undefined) ??
-        "off",
-      newsletter_prompt_scroll_pct: data?.newsletter_prompt_scroll_pct ?? 50,
-      newsletter_prompt_delay_seconds:
-        data?.newsletter_prompt_delay_seconds ?? 30,
-      newsletter_prompt_redisplay_days:
-        data?.newsletter_prompt_redisplay_days ?? 30,
-      contact_enabled: data?.contact_enabled ?? true,
-    };
+    return await getSettingsStrict();
   } catch {
     return DEFAULT_SETTINGS;
   }

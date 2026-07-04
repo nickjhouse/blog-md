@@ -9,11 +9,13 @@ export type TocItem = { id: string; text: string; level: 2 | 3 };
 const decodeEntities = (s: string): string =>
   s
     .replace(/<[^>]+>/g, "")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&#39;/g, "'")
     .replace(/&quot;/g, '"')
+    // &amp; LAST — decoding it first would double-decode: an author's literal
+    // "&lt;" (stored as "&amp;lt;") would end up as "<".
+    .replace(/&amp;/g, "&")
     .trim();
 
 export function buildToc(html: string): { html: string; toc: TocItem[] } {
@@ -39,8 +41,16 @@ export function buildToc(html: string): { html: string; toc: TocItem[] } {
       let id: string;
       let newAttrs = attrs;
       if (existing) {
-        id = existing[1];
-        used.add(id);
+        // De-dupe explicit ids too: two headings hand-authored with the same
+        // id would otherwise produce a TOC where both entries jump to the
+        // first one. First occurrence keeps the id; later ones get -2, -3…
+        if (used.has(existing[1])) {
+          id = unique(existing[1]);
+          newAttrs = attrs.replace(/\sid="[^"]*"/, ` id="${id}"`);
+        } else {
+          id = existing[1];
+          used.add(id);
+        }
       } else {
         id = unique(slugify(text));
         newAttrs = `${attrs} id="${id}"`;

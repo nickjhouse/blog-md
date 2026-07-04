@@ -49,7 +49,18 @@ export function bucketPathsIn(text: string): string[] {
   while ((i = text.indexOf(PREFIX, i)) !== -1) {
     const start = i + PREFIX.length;
     const m = text.slice(start).match(/^[^"')\s]+/);
-    if (m) out.push(decodeURIComponent(m[0]));
+    if (m) {
+      // decodeURIComponent throws URIError on a malformed %-sequence (e.g. a
+      // hand-edited "...a%2.png"), which would propagate through buildPostRow
+      // and turn EVERY save of the post into a 500. Fall back to the raw
+      // path: worst case the dimension lookup misses and that one image just
+      // isn't stamped with width/height.
+      try {
+        out.push(decodeURIComponent(m[0]));
+      } catch {
+        out.push(m[0]);
+      }
+    }
     i = start;
   }
   return out;

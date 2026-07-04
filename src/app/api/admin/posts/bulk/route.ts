@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireContributor, parseJson } from "@/lib/route-guards";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markdownToSafeHtml } from "@/lib/markdown";
+import { imageDimensions } from "@/lib/media";
+import { bucketPathsIn } from "@/lib/media-url";
 import { getSettings } from "@/lib/settings";
 import { maybeAutoSendNewsletter } from "@/lib/newsletter";
 import { revalidatePostsShallow } from "@/lib/revalidate";
@@ -84,7 +86,11 @@ export async function POST(req: NextRequest) {
       !r.published_at || new Date(r.published_at).getTime() > now
         ? new Date().toISOString()
         : r.published_at;
-    const bodyHtml = await markdownToSafeHtml(r.body_md ?? "");
+    // Same dims lookup as buildPostRow (post-write.ts) — without it,
+    // bulk-published posts silently lose width/height stamping on body
+    // images and reintroduce layout shift.
+    const dims = await imageDimensions(db, bucketPathsIn(r.body_md ?? ""));
+    const bodyHtml = await markdownToSafeHtml(r.body_md ?? "", dims);
     const { error } = await db
       .from("posts")
       .update({

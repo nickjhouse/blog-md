@@ -3,7 +3,7 @@ import { getViewerContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { filterProfanity } from "@/lib/profanity";
 import { getModerationTermsForFilter } from "@/lib/terms";
-import { getSettings } from "@/lib/settings";
+import { getSettingsStrict, type SiteSettings } from "@/lib/settings";
 import { notifyAdminOfComment, notifyCommentReply } from "@/lib/email";
 import { getCommentsForPost, getBlockedAuthorIds } from "@/lib/comments";
 import { parseJson } from "@/lib/route-guards";
@@ -109,7 +109,19 @@ export async function POST(req: NextRequest) {
   }
 
   const supabaseAdmin = createAdminClient();
-  const settings = await getSettings();
+
+  // Strict read — fail CLOSED. The fail-safe getSettings() would default
+  // require_comment_approval to false on a transient DB error, letting
+  // comments that should be held for approval post as visible.
+  let settings: SiteSettings;
+  try {
+    settings = await getSettingsStrict();
+  } catch {
+    return NextResponse.json(
+      { error: "Comments are temporarily unavailable. Please try again." },
+      { status: 503 },
+    );
+  }
 
   if (countLinks(bodyText) > settings.max_links_per_comment) {
     return NextResponse.json(

@@ -101,6 +101,18 @@ export function parsePostInput(raw: unknown): ParseResult {
   const trimOrNull = (v: unknown): string | null =>
     typeof v === "string" && v.trim() ? v.trim() : null;
 
+  // Scheduling timestamp must parse as a real date. Unvalidated, garbage
+  // reaches the DB (opaque 500 on insert) and isLive() silently evaluates
+  // NaN <= now as false — a "published" post that never goes live and never
+  // triggers the newsletter transition.
+  let published_at: string | null = null;
+  if (typeof o.published_at === "string" && o.published_at) {
+    if (Number.isNaN(new Date(o.published_at).getTime())) {
+      return { ok: false, error: "Invalid publish date" };
+    }
+    published_at = o.published_at;
+  }
+
   return {
     ok: true,
     value: {
@@ -120,10 +132,7 @@ export function parsePostInput(raw: unknown): ParseResult {
         typeof o.cover_alt === "string" && o.cover_alt.trim()
           ? o.cover_alt.trim()
           : null,
-      published_at:
-        typeof o.published_at === "string" && o.published_at
-          ? o.published_at
-          : null,
+      published_at,
       series_id:
         typeof o.series_id === "string" && o.series_id ? o.series_id : null,
       series_order:

@@ -22,7 +22,10 @@ function unquote(v: string): string {
   ) {
     s = s.slice(1, -1);
   }
-  return s.replace(/\\"/g, '"').replace(/\\n/g, "\n").replace(/\\\\/g, "\\");
+  // Single-pass unescape. Sequential .replace() passes are order-broken:
+  // exported `dir\name` becomes `"dir\\name"`, and a `\\n` pass would then
+  // read the second backslash + n as a newline escape ("dir\<newline>ame").
+  return s.replace(/\\(["n\\])/g, (_, c: string) => (c === "n" ? "\n" : c));
 }
 
 export function parseImportMarkdown(raw: string): {

@@ -83,14 +83,36 @@ export async function syncPostTags(
     if (id) tagIds.push(id);
   }
 
-  await admin.from("post_tags").delete().eq("post_id", postId);
-  if (tagIds.length > 0) {
-    await admin
+  // Diff instead of delete-all + reinsert: only touch links that actually
+  // changed, and ADD before REMOVE — there's no transaction here, so a
+  // failure between the two ops leaves surplus tags (harmless; self-corrects
+  // on the next save) instead of a post silently stripped of all its tags.
+  // Both errors are checked: a failed write logs and skips the pruning below
+  // (pruning against a half-applied state could delete a tag still in use).
+  const toAdd = tagIds.filter((id) => !oldTagIds.includes(id));
+  const toRemove = oldTagIds.filter((id) => !tagIds.includes(id));
+
+  if (toAdd.length > 0) {
+    const { error } = await admin
       .from("post_tags")
-      .insert(tagIds.map((tag_id) => ({ post_id: postId, tag_id })));
+      .insert(toAdd.map((tag_id) => ({ post_id: postId, tag_id })));
+    if (error) {
+      console.error("[tags] link insert failed:", error.message);
+      return;
+    }
+  }
+  if (toRemove.length > 0) {
+    const { error } = await admin
+      .from("post_tags")
+      .delete()
+      .eq("post_id", postId)
+      .in("tag_id", toRemove);
+    if (error) {
+      console.error("[tags] link delete failed:", error.message);
+      return;
+    }
   }
 
   // Prune tags this edit removed from the post (kept ones obviously still link).
-  const removed = oldTagIds.filter((id) => !tagIds.includes(id));
-  await pruneOrphanTags(admin, removed);
+  await pruneOrphanTags(admin, toRemove);
 }

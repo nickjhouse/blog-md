@@ -237,25 +237,56 @@ export async function removeFromAudience(email: string): Promise<RemoveResult> {
 
   const target = email.trim().toLowerCase();
   try {
+    // Page through the list following `has_more` + `after`. Without `limit`
+    // Resend currently returns everything in one response, but relying on
+    // that is fragile: a future default page size would make this search only
+    // the first page and silently no-op GDPR erasure for anyone beyond it.
+    // Page cap bounds the Workers subrequest budget (~50/invocation);
+    // 20 pages x 100 = 2,000 contacts.
+    //
     // no-store is critical: Next.js caches fetch() GETs, and a stale snapshot
     // would return a deleted/old contact id (we'd "delete" a phantom and leave
     // the real, current contact subscribed).
-    const listRes = await fetch("https://api.resend.com/contacts", {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      cache: "no-store",
-    });
-    if (!listRes.ok) {
-      const d = (await listRes.json().catch(() => ({}))) as { message?: string };
-      console.error(`[newsletter] remove list ${listRes.status}: ${d.message ?? ""}`);
-      return "error";
+    const MAX_PAGES = 20;
+    let contact: { id: string; email: string } | undefined;
+    let after: string | null = null;
+    let exhausted = false;
+    for (let page = 0; page < MAX_PAGES && !contact; page++) {
+      const url = new URL("https://api.resend.com/contacts");
+      url.searchParams.set("limit", "100");
+      if (after) url.searchParams.set("after", after);
+      const listRes = await fetch(url, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        cache: "no-store",
+      });
+      if (!listRes.ok) {
+        const d = (await listRes.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        console.error(
+          `[newsletter] remove list ${listRes.status}: ${d.message ?? ""}`,
+        );
+        return "error";
+      }
+      const body = (await listRes.json().catch(() => ({}))) as {
+        data?: { id: string; email: string }[];
+        has_more?: boolean;
+      };
+      const rows = body.data ?? [];
+      contact = rows.find((c) => c.email?.trim().toLowerCase() === target);
+      if (!body.has_more || rows.length === 0) break;
+      after = rows[rows.length - 1].id;
+      if (page === MAX_PAGES - 1) exhausted = true;
     }
-    const body = (await listRes.json().catch(() => ({}))) as {
-      data?: { id: string; email: string }[];
-    };
-    const contact = (body.data ?? []).find(
-      (c) => c.email?.trim().toLowerCase() === target,
-    );
     if (!contact) {
+      if (exhausted) {
+        // More pages existed than we searched — can't assert "not found",
+        // and claiming success would leave a deleted account subscribed.
+        console.error(
+          `[newsletter] remove: page cap hit before finding ${target}`,
+        );
+        return "error";
+      }
       console.log(`[newsletter] remove: no contact for ${target}`);
       return "not_found";
     }
