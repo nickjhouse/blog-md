@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 const clamp = (n: number, lo: number, hi: number) =>
   lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, n));
@@ -138,8 +139,12 @@ export function CoverCropper({
   const ox = ready ? vp.w / 2 - cx * dispW : 0;
   const oy = ready ? vp.h / 2 - cy * dispH : 0;
 
+  const dialogRef = useModalA11y(true, onCancel);
+
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       role="dialog"
       aria-modal="true"

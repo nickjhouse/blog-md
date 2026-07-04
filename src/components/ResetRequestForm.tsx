@@ -41,7 +41,7 @@ export function ResetRequestForm() {
   if (sent) {
     // Neutral message — don't reveal whether the email is registered.
     return (
-      <p className="mt-6 rounded-md border border-(--border) p-4 text-sm">
+      <p role="status" className="mt-6 rounded-md border border-(--border) p-4 text-sm">
         If an account exists for that email, a password reset link is on its way.
       </p>
     );
@@ -61,7 +61,7 @@ export function ResetRequestForm() {
         />
       </label>
       <TurnstileWidget ref={turnstileRef} />
-      {error ? <p className="text-sm text-(--danger)">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
       <button
         type="submit"
         disabled={loading}

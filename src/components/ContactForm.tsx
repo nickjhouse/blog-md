@@ -64,7 +64,10 @@ export function ContactForm() {
 
   if (state === "done") {
     return (
-      <p className="rounded-md border border-(--border) bg-(--hover) px-4 py-3 text-sm">
+      <p
+        role="status"
+        className="rounded-md border border-(--border) bg-(--hover) px-4 py-3 text-sm"
+      >
         {message}
       </p>
     );
@@ -136,7 +139,7 @@ export function ContactForm() {
       <TurnstileWidget ref={turnstileRef} />
 
       {message && state === "error" ? (
-        <p className="text-sm text-(--danger)">{message}</p>
+        <p role="alert" className="text-sm text-(--danger)">{message}</p>
       ) : null}
 
       <button

@@ -81,7 +81,11 @@ export function InfiniteFeed({
         posts.map((post) => <PostListItem key={post.id} post={post} />)
       )}
 
-      {error ? <p className="mt-4 text-sm text-(--danger)">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-4 text-sm text-(--danger)">
+          {error}
+        </p>
+      ) : null}
 
       {!done && posts.length > 0 ? (
         <div ref={sentinel} className="mt-6 flex justify-center">

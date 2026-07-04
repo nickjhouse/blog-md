@@ -114,9 +114,11 @@ export function UsernameSetupForm({
           onChange={(e) => setUsername(e.target.value)}
           className="mt-1 w-full rounded-md border border-(--border) bg-transparent px-3 py-2 text-sm outline-hidden focus:border-(--border-strong)"
         />
-        <span className={`mt-1 block text-xs ${noteColor}`}>{note[status]}</span>
+        <span role="status" className={`mt-1 block text-xs ${noteColor}`}>
+          {note[status]}
+        </span>
       </label>
-      {error ? <p className="text-sm text-(--danger)">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
       <button
         type="submit"
         disabled={saving || status === "checking" || status === "taken"}

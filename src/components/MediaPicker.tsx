@@ -1,6 +1,7 @@
 "use client";
 
 import { MediaBrowser } from "@/components/MediaBrowser";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 type CropPreset = { aspect: number; outWidth: number; title: string };
 
@@ -15,8 +16,11 @@ export function MediaPicker({
   onClose: () => void;
   crop?: CropPreset;
 }) {
+  const dialogRef = useModalA11y(true, onClose);
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4"
       role="dialog"
       aria-modal="true"

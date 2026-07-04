@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 import { diffLines, diffStat } from "@/lib/diff";
 import type { RevisionSummary, RevisionFull } from "@/lib/revisions";
 import type { CategoryOption } from "@/lib/posts";
@@ -122,6 +123,7 @@ export function RevisionHistory({
   onRestore: (rev: RevisionFull) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const dialogRef = useModalA11y(open, () => setOpen(false));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [list, setList] = useState<RevisionSummary[]>([]);
@@ -183,6 +185,11 @@ export function RevisionHistory({
 
       {open ? (
         <div
+          ref={dialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={selected ? "Compare version" : "Revision history"}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           onClick={close}
         >

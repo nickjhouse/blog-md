@@ -64,7 +64,9 @@ export function NewsletterSignup({
 
   if (state === "done") {
     return (
-      <p className="text-sm text-black/70 dark:text-white/70">{message}</p>
+      <p role="status" className="text-sm text-black/70 dark:text-white/70">
+        {message}
+      </p>
     );
   }
 
@@ -103,7 +105,7 @@ export function NewsletterSignup({
       />
       <TurnstileWidget ref={turnstileRef} />
       {message && state === "error" ? (
-        <p className="mt-2 text-sm text-(--danger)">{message}</p>
+        <p role="alert" className="mt-2 text-sm text-(--danger)">{message}</p>
       ) : null}
     </form>
   );

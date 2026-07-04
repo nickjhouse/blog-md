@@ -157,7 +157,10 @@ export function SignUpForm() {
           className={inputClass}
           placeholder="your-name"
         />
-        <span className={`mt-1 block text-xs ${usernameNoteColor}`}>
+        <span
+          role="status"
+          className={`mt-1 block text-xs ${usernameNoteColor}`}
+        >
           {usernameNote[usernameStatus]}
         </span>
       </label>
@@ -191,7 +194,7 @@ export function SignUpForm() {
 
       <TurnstileWidget ref={turnstileRef} />
 
-      {error ? <p className="text-sm text-(--danger)">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
 
       <button
         type="submit"

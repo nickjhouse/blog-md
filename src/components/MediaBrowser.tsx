@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { CoverCropper } from "@/components/CoverCropper";
 import { uploadImage } from "@/lib/upload-image";
+import { useModalA11y } from "@/lib/use-modal-a11y";
 
 export type MediaItem = {
   path: string;
@@ -52,6 +53,9 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
     path: string;
     posts: UsedInPost[] | null;
   } | null>(null);
+  const usageDialogRef = useModalA11y(usageModal !== null, () =>
+    setUsageModal(null),
+  );
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -498,6 +502,8 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
 
       {usageModal ? (
         <div
+          ref={usageDialogRef}
+          tabIndex={-1}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"

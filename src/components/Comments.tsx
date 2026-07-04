@@ -445,7 +445,7 @@ export function Comments({ postId, postSlug }: Props) {
           )}
 
           {error ? (
-            <p className="mt-3 text-sm text-(--danger)">{error}</p>
+            <p role="alert" className="mt-3 text-sm text-(--danger)">{error}</p>
           ) : null}
 
           <div className="mt-8 space-y-6">

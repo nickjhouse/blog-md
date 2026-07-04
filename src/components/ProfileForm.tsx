@@ -218,9 +218,11 @@ export function ProfileForm({
         ))}
       </div>
 
-      {error ? <p className="text-sm text-(--danger)">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
       {saved ? (
-        <p className="text-sm text-(--success)">Saved.</p>
+        <p role="status" className="text-sm text-(--success)">
+          Saved.
+        </p>
       ) : null}
 
       <button

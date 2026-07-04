@@ -54,7 +54,7 @@ export function UpdatePasswordForm() {
           At least 8 characters.
         </span>
       </label>
-      {error ? <p className="text-sm text-(--danger)">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
       <button
         type="submit"
         disabled={loading}
