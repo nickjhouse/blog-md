@@ -28,32 +28,57 @@ export interface ProfanityResult {
 
 export type CustomTerms = { block: string[]; allow: string[] };
 
-// Mask every case-insensitive occurrence of a custom blocked term.
-function censorCustom(input: string, term: string): string {
-  if (!term) return input;
-  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return input.replace(new RegExp(escaped, "gi"), (m) => "*".repeat(m.length));
+type Span = [start: number, end: number]; // [start, end) in UTF-16 code units
+
+// Every case-insensitive occurrence of `term` in `lowered` (which must already
+// be the lowercased input, so indexes line up with the original string).
+function findSpans(lowered: string, term: string): Span[] {
+  const t = term.toLowerCase();
+  const spans: Span[] = [];
+  if (!t) return spans;
+  let i = lowered.indexOf(t);
+  while (i !== -1) {
+    spans.push([i, i + t.length]);
+    i = lowered.indexOf(t, i + 1);
+  }
+  return spans;
 }
 
+// Span-based allow list: a match is suppressed only when it falls ENTIRELY
+// inside an occurrence of an allow term — e.g. allow "scunthorpe" suppresses
+// the dataset hit inside "Scunthorpe" but nothing elsewhere in the comment,
+// and allow "assassin" doesn't unblock a standalone "ass". This applies to
+// BOTH the obscenity dataset and the custom block terms (an allow list that
+// can't whitelist a built-in false positive would miss its main purpose).
 export function filterProfanity(
   input: string,
   terms: CustomTerms = { block: [], allow: [] },
 ): ProfanityResult {
   const lowered = input.toLowerCase();
-  const allowHit = terms.allow.some((w) => lowered.includes(w.toLowerCase()));
+  const allowSpans = terms.allow.flatMap((w) => findSpans(lowered, w));
+  const isAllowed = ([s, e]: Span) =>
+    allowSpans.some(([as, ae]) => s >= as && e <= ae);
 
-  const matches = matcher.getAllMatches(input);
-  const hitBlockTerms = allowHit
-    ? []
-    : terms.block.filter((w) => w && lowered.includes(w.toLowerCase()));
+  // Dataset matches use inclusive endIndex; our spans are half-open.
+  const datasetMatches = matcher
+    .getAllMatches(input)
+    .filter((m) => !isAllowed([m.startIndex, m.endIndex + 1]));
 
-  if (matches.length === 0 && hitBlockTerms.length === 0) {
+  const blockSpans = terms.block
+    .flatMap((w) => findSpans(lowered, w))
+    .filter((sp) => !isAllowed(sp));
+
+  if (datasetMatches.length === 0 && blockSpans.length === 0) {
     return { hasMatch: false, censored: input };
   }
 
-  let censored = censor.applyTo(input, matches);
-  for (const term of hitBlockTerms) {
-    censored = censorCustom(censored, term);
+  // Mask surviving custom-block spans in place (same-length replacement, so
+  // the dataset match indexes computed on `input` still line up), then let the
+  // obscenity censor handle its own matches.
+  const chars = input.split("");
+  for (const [s, e] of blockSpans) {
+    for (let i = s; i < e; i++) chars[i] = "*";
   }
+  const censored = censor.applyTo(chars.join(""), datasetMatches);
   return { hasMatch: true, censored };
 }

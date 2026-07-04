@@ -59,6 +59,10 @@ export async function getPostsPage(opts: {
   if (opts.cursor) {
     // Rows strictly "after" the cursor in (published_at DESC, id DESC) order:
     // published_at < cursor, OR same published_at with a smaller id.
+    // NOTE: interpolated into a PostgREST `.or()` filter string, so a `,` or
+    // `)` in a value would inject extra clauses — callers passing untrusted
+    // cursor values MUST validate them first (the /api/posts route enforces
+    // ISO-timestamp + UUID shapes before calling this).
     const { publishedAt, id } = opts.cursor;
     query = query.or(
       `published_at.lt.${publishedAt},and(published_at.eq.${publishedAt},id.lt.${id})`,
