@@ -169,12 +169,15 @@ export function AdminNav({
       href: "/admin/settings",
       label: "Settings",
       badge: 0,
+      // Order + labels mirror SettingsTabs — the dropdown and the page's
+      // tab bar presenting the same sections in different sequences reads
+      // as two different menus.
       sub: [
-        { href: "/admin/settings/brand", label: "Brand" },
-        { href: "/admin/settings/comments", label: "Comments" },
         { href: "/admin/settings/identity", label: "Identity" },
-        { href: "/admin/settings/newsletter", label: "Newsletter" },
+        { href: "/admin/settings/brand", label: "Brand mark" },
         { href: "/admin/settings/theme", label: "Theme" },
+        { href: "/admin/settings/comments", label: "Comments" },
+        { href: "/admin/settings/newsletter", label: "Newsletter" },
       ],
     },
   ];
