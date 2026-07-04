@@ -806,6 +806,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      active_authors: {
+        Args: never
+        Returns: {
+          id: string
+          display_name: string
+        }[]
+      }
       active_categories: {
         Args: never
         Returns: {

@@ -79,10 +79,41 @@ export async function runBackup(bucket: R2Like): Promise<BackupResult> {
     await bucket.put(`${prefix}/${table}.jsonl`, lines.join("\n"));
   }
 
+  // ---- Supplementary exports (best-effort) ----
+  // The DB tables above aren't the whole restore story: the real subscriber
+  // list lives in Resend, and profiles reference auth.users (a schema PostgREST
+  // can't select from). A failure here records a manifest warning instead of
+  // failing the DB backup. Still NOT covered: Storage buckets (post images,
+  // avatars, brand) — copying every object nightly would blow the Workers
+  // subrequest budget; restore those from the buckets themselves.
+  const warnings: string[] = [];
+
+  try {
+    const contacts = await exportResendContacts();
+    if (contacts !== null) {
+      counts["resend_contacts"] = contacts.length;
+      await bucket.put(`${prefix}/resend_contacts.jsonl`, contacts.join("\n"));
+    }
+  } catch (e) {
+    warnings.push(`resend_contacts: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  try {
+    const users = await exportAuthUsers(admin);
+    counts["auth_users"] = users.length;
+    await bucket.put(`${prefix}/auth_users.jsonl`, users.join("\n"));
+  } catch (e) {
+    warnings.push(`auth_users: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
   await bucket.put(
     `${prefix}/manifest.json`,
     JSON.stringify(
-      { created_at: new Date().toISOString(), tables: counts },
+      {
+        created_at: new Date().toISOString(),
+        tables: counts,
+        ...(warnings.length ? { warnings } : {}),
+      },
       null,
       2,
     ),
@@ -90,6 +121,61 @@ export async function runBackup(bucket: R2Like): Promise<BackupResult> {
 
   await pruneOldRuns(bucket, KEEP_RUNS);
   return { ok: true, key: prefix, tables: counts };
+}
+
+// Resend audience as JSONL. null = not configured (no key) — skip silently.
+// Paged via has_more/after; page cap bounds the Workers subrequest budget
+// (10 x 100 = 1,000 contacts, the Resend free-tier audience limit). Throws on
+// HTTP errors / cap overflow so the caller records a manifest warning.
+async function exportResendContacts(): Promise<string[] | null> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return null;
+
+  const MAX_PAGES = 10;
+  const lines: string[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const url = new URL("https://api.resend.com/contacts");
+    url.searchParams.set("limit", "100");
+    if (after) url.searchParams.set("after", after);
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`Resend list ${res.status}`);
+    const body = (await res.json()) as {
+      data?: Record<string, unknown>[];
+      has_more?: boolean;
+    };
+    const rows = body.data ?? [];
+    for (const row of rows) lines.push(JSON.stringify(row));
+    if (!body.has_more || rows.length === 0) return lines;
+    after = String(rows[rows.length - 1].id ?? "");
+    if (!after) return lines;
+  }
+  throw new Error("page cap hit — export incomplete");
+}
+
+// auth.users via the GoTrue admin API (PostgREST can't select the auth
+// schema). Restores accounts' existence/metadata; sessions and identities
+// re-establish on next login.
+async function exportAuthUsers(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<string[]> {
+  const PER_PAGE = 1000;
+  const MAX_PAGES = 10;
+  const lines: string[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: PER_PAGE,
+    });
+    if (error) throw error;
+    const users = data?.users ?? [];
+    for (const u of users) lines.push(JSON.stringify(u));
+    if (users.length < PER_PAGE) return lines;
+  }
+  throw new Error("page cap hit — export incomplete");
 }
 
 // Keep only the newest `keep` run prefixes; delete objects from older runs.

@@ -9,57 +9,48 @@ export { SITE_NAME, SITE_URL, SITE_DESCRIPTION } from "@/lib/site.config";
 export type SitemapPost = { slug: string; updated_at: string };
 
 export async function getPublishedPostsForSitemap(): Promise<SitemapPost[]> {
+  // Paged: a single select is silently capped at PostgREST's 1000-row limit,
+  // which would drop sitemap entries past 1000 posts. Deterministic order
+  // (published_at, id) keeps pages stable between requests.
   const supabase = createPublicClient();
-  const { data, error } = await supabase
-    .from("posts")
-    .select("slug, updated_at")
-    .eq("status", "published")
-    .eq("noindex", false)
-    .lte("published_at", new Date().toISOString())
-    .order("published_at", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
+  const PAGE = 1000;
+  const out: SitemapPost[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("posts")
+      .select("slug, updated_at")
+      .eq("status", "published")
+      .eq("noindex", false)
+      .lte("published_at", nowISO())
+      .order("published_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
 }
 
 // Only categories that have a published (live) post — matches the public nav.
+// DB-side via the active_categories RPC (same one the nav uses) — replaces a
+// whole-posts scan that capped at 1000 rows.
 export async function getCategorySlugsForSitemap(): Promise<string[]> {
   const supabase = createPublicClient();
-  const { data, error } = await supabase
-    .from("posts")
-    .select("category:categories(slug)")
-    .eq("status", "published")
-    .lte("published_at", new Date().toISOString());
+  const { data, error } = await supabase.rpc("active_categories");
   if (error) throw error;
-
-  const set = new Set<string>();
-  for (const r of data ?? []) {
-    const c = Array.isArray(r.category) ? r.category[0] : r.category;
-    if (c) set.add(c.slug);
-  }
-  return [...set];
+  return ((data ?? []) as { slug: string }[]).map((c) => c.slug);
 }
 
-// Tag slugs that have at least one live post — for the sitemap.
+// Tag slugs that have at least one live post — for the sitemap. DB-side via
+// the active_tags RPC — replaces a two-step scan (all post ids → unbounded
+// .in() filter) that capped at 1000 rows and blew up the request URL.
 export async function getTagSlugsForSitemap(): Promise<string[]> {
   const supabase = createPublicClient();
-  const { data: posts } = await supabase
-    .from("posts")
-    .select("id")
-    .eq("status", "published")
-    .lte("published_at", new Date().toISOString());
-  const ids = (posts ?? []).map((p) => p.id);
-  if (ids.length === 0) return [];
-
-  const { data: links } = await supabase
-    .from("post_tags")
-    .select("tag:tags(slug)")
-    .in("post_id", ids);
-  const set = new Set<string>();
-  for (const r of links ?? []) {
-    const t = Array.isArray(r.tag) ? r.tag[0] : r.tag;
-    if (t) set.add(t.slug);
-  }
-  return [...set];
+  const { data, error } = await supabase.rpc("active_tags");
+  if (error) throw error;
+  return ((data ?? []) as { slug: string }[]).map((t) => t.slug);
 }
 
 export type FeedPost = {
@@ -147,21 +138,21 @@ export async function getTagFeed(
     .eq("slug", slug)
     .maybeSingle();
   if (!tag) return null;
-  const { data: links } = await supabase
-    .from("post_tags")
-    .select("post_id")
-    .eq("tag_id", tag.id);
-  const ids = (links ?? []).map((l) => l.post_id);
-  if (ids.length === 0) return { label: `#${tag.name}`, posts: [] };
+  // Inner-join embed filters posts by tag DB-side — replaces fetching every
+  // post_id for the tag (capped at 1000) and interpolating them into an
+  // unbounded .in() URL.
   const { data } = await supabase
     .from("posts")
-    .select(FEED_SELECT)
-    .in("id", ids)
+    .select(`${FEED_SELECT}, post_tags!inner(tag_id)`)
+    .eq("post_tags.tag_id", tag.id)
     .eq("status", "published")
     .lte("published_at", nowISO())
     .order("published_at", { ascending: false })
     .limit(limit);
-  return { label: `#${tag.name}`, posts: mapFeedRows(data ?? []) };
+  return {
+    label: `#${tag.name}`,
+    posts: mapFeedRows((data ?? []) as unknown as FeedRow[]),
+  };
 }
 
 export async function getAuthorFeed(
@@ -188,49 +179,24 @@ export async function getAuthorFeed(
   return { label, posts: mapFeedRows(data ?? []) };
 }
 
-// Series slugs that have at least one live post — for the sitemap.
+// Series slugs that have at least one live post — for the sitemap. DB-side
+// via the published_series RPC (HAVING >= 1 live post) — replaces a
+// whole-posts scan that capped at 1000 rows.
 export async function getSeriesSlugsForSitemap(): Promise<string[]> {
   const supabase = createPublicClient();
-  const { data: posts } = await supabase
-    .from("posts")
-    .select("series_id")
-    .eq("status", "published")
-    .lte("published_at", new Date().toISOString());
-  const ids = new Set(
-    (posts ?? [])
-      .map((p) => p.series_id)
-      .filter((id): id is string => !!id),
-  );
-  if (ids.size === 0) return [];
-
-  const { data: series } = await supabase
-    .from("series")
-    .select("slug")
-    .in("id", [...ids]);
-  return (series ?? []).map((s) => s.slug);
+  const { data, error } = await supabase.rpc("published_series");
+  if (error) throw error;
+  return ((data ?? []) as { slug: string }[]).map((r) => r.slug);
 }
 
-// Author usernames (display_name) with at least one live post — for the sitemap.
+// Author usernames (display_name) with at least one live post — for the
+// sitemap. DB-side via the active_authors RPC (migration 0007) — replaces a
+// whole-posts scan that capped at 1000 rows.
 export async function getAuthorUsernamesForSitemap(): Promise<string[]> {
   const supabase = createPublicClient();
-  const { data: posts } = await supabase
-    .from("posts")
-    .select("author_id")
-    .eq("status", "published")
-    .lte("published_at", new Date().toISOString());
-  const ids = new Set(
-    (posts ?? [])
-      .map((p) => p.author_id)
-      .filter((id): id is string => !!id),
-  );
-  if (ids.size === 0) return [];
-
-  const { data: authors } = await supabase
-    .from("profiles")
-    .select("display_name")
-    .in("id", [...ids])
-    .in("role", ["author", "admin"]);
-  return (authors ?? [])
+  const { data, error } = await supabase.rpc("active_authors");
+  if (error) throw error;
+  return ((data ?? []) as { display_name: string | null }[])
     .map((a) => a.display_name)
     .filter((n): n is string => !!n);
 }

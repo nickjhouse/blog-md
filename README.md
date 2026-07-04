@@ -187,8 +187,15 @@ read it back at runtime:
    ```
 
 The nightly backup job reuses the same Vault secret. It writes JSONL snapshots of
-every table to the `BACKUP_R2_BUCKET` you created in the Cloudflare step (and
-returns `503` until that bucket is bound, so deploy that first). Then schedule it:
+every table — plus the Resend audience (when `RESEND_API_KEY` is set) and
+`auth.users` — to the `BACKUP_R2_BUCKET` you created in the Cloudflare step (and
+returns `503` until that bucket is bound, so deploy that first). The route
+responds `202` immediately and runs the backup in the background (`waitUntil`),
+so pg_net's short request timeout can't cut a run short as data grows; a failed
+run surfaces through the error-alert email, and each run's `manifest.json` is
+written last (a missing manifest = incomplete run). Storage buckets (post
+images, avatars, brand mark) are NOT included — restore those from the buckets
+themselves. Schedule it:
 
 ```sql
 select cron.schedule('db-backup', '0 3 * * *', $$

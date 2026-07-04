@@ -35,15 +35,41 @@ export type BlockedUser = {
 const COMMENT_EMBED =
   "id, body, status, author_id, author:profiles(display_name), post:posts(title, slug)";
 
-export async function getPendingComments(): Promise<PendingComment[]> {
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("comments")
-    .select(`${COMMENT_EMBED}, created_at`)
-    .eq("status", "pending")
-    .order("created_at", { ascending: true });
+// Structural type matching COMMENT_EMBED (explicit because the paged queries
+// below accumulate rows across .range() calls, defeating supabase-js's
+// select-string type inference).
+type CommentEmbedRow = {
+  id: string;
+  body: string;
+  status: "visible" | "hidden" | "pending";
+  author_id: string;
+  author:
+    | { display_name: string | null }
+    | { display_name: string | null }[]
+    | null;
+  post: { title: string; slug: string } | { title: string; slug: string }[] | null;
+};
 
-  const rows = data ?? [];
+export async function getPendingComments(): Promise<PendingComment[]> {
+  // Paged past the 1000-row cap: a spam wave shouldn't hide the oldest (or
+  // newest) pending comments from the moderation queue.
+  const admin = createAdminClient();
+  const PAGE = 1000;
+  const rows: (CommentEmbedRow & { created_at: string })[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data } = await admin
+      .from("comments")
+      .select(`${COMMENT_EMBED}, created_at`)
+      .eq("status", "pending")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    const page = (data ?? []) as unknown as (CommentEmbedRow & {
+      created_at: string;
+    })[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
   return rows.map((r) => ({
     id: r.id,
     body: r.body,
@@ -55,13 +81,27 @@ export async function getPendingComments(): Promise<PendingComment[]> {
 }
 
 export async function getReportedComments(): Promise<ReportedComment[]> {
+  // Paged past the 1000-row cap (see getPendingComments).
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("comment_reports")
-    .select(`reason, comment:comments(${COMMENT_EMBED})`)
-    .order("created_at", { ascending: false });
-
-  const rows = data ?? [];
+  const PAGE = 1000;
+  const rows: {
+    reason: string | null;
+    comment: CommentEmbedRow | CommentEmbedRow[] | null;
+  }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data } = await admin
+      .from("comment_reports")
+      .select(`reason, comment:comments(${COMMENT_EMBED})`)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + PAGE - 1);
+    const page = (data ?? []) as unknown as {
+      reason: string | null;
+      comment: CommentEmbedRow | CommentEmbedRow[] | null;
+    }[];
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
 
   const byComment = new Map<string, ReportedComment>();
   for (const r of rows) {

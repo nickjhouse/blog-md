@@ -5,7 +5,10 @@ import { sendErrorAlert } from "@/lib/email";
 const COOLDOWN_MS = 60 * 60 * 1000;
 // Global ceiling: never email about more than this many distinct errors per
 // hour, so a flood of *different* errors still can't run up Resend sends.
-const MAX_EMAILS_PER_HOUR = 10;
+// 3/hr = 72/day worst case — kept under Resend free tier's 100 emails/day,
+// which the newsletter and comment notifications also draw from (10/hr could
+// hit 240/day and starve them).
+const MAX_EMAILS_PER_HOUR = 3;
 
 type ReportInput = {
   error: unknown;

@@ -17,17 +17,28 @@ export type CommentItem = {
 export async function getCommentsForPost(
   postId: string,
 ): Promise<CommentItem[]> {
+  // Paged: a single select silently truncates at PostgREST's 1000-row cap —
+  // a busy thread would just lose its newest comments. Deterministic order
+  // (created_at, id) keeps pages stable while paging.
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("comments")
-    .select(
-      "id, body, status, created_at, edited_at, author_id, parent_id, author:profiles(display_name, avatar_url)",
-    )
-    .eq("post_id", postId)
-    .order("created_at", { ascending: true });
-
-  if (error) throw error;
-  return data ?? [];
+  const PAGE = 1000;
+  const out: CommentItem[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("comments")
+      .select(
+        "id, body, status, created_at, edited_at, author_id, parent_id, author:profiles(display_name, avatar_url)",
+      )
+      .eq("post_id", postId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = data ?? [];
+    out.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return out;
 }
 
 // Admin-only: which of these author ids are currently blocked. Used to show
