@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "postdeploy": "node scripts/post-deploy-revalidate.mjs",
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
     "gen:icons": "node scripts/generate-social-icons.mjs"
   },

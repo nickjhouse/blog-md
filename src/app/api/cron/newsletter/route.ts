@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authorizedCron } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSettings } from "@/lib/settings";
 import { sendPostNewsletter } from "@/lib/newsletter";
@@ -6,19 +7,6 @@ import { serverError } from "@/lib/api-error";
 
 export const dynamic = "force-dynamic";
 
-// Bearer-secret check (length-aware constant-ish compare).
-function authorized(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const header = req.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  if (header.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= header.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return diff === 0;
-}
 
 // Catches posts that went live via a future-dated published_at (nothing fires at
 // that moment). Triggered by Supabase pg_cron + pg_net (see README.md).
@@ -33,7 +21,7 @@ function authorized(req: NextRequest): boolean {
 const RECENCY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
-  if (!authorized(req)) {
+  if (!authorizedCron(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
