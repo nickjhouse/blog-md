@@ -199,15 +199,25 @@ export async function POST(req: NextRequest) {
   const { censored } = filterProfanity(bodyText, terms);
   const pending = settings.require_comment_approval;
 
-  const { error } = await supabaseAdmin.from("comments").insert({
-    post_id: postId,
-    author_id: viewer.userId,
-    body: censored,
-    status: pending ? "pending" : "visible",
-    parent_id: parentId,
-  });
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  // Return the stored row: the client posts optimistically and reconciles
+  // its provisional comment with the server's version (body may differ after
+  // profanity censoring; status may be "pending" under approval mode).
+  const { data: created, error } = await supabaseAdmin
+    .from("comments")
+    .insert({
+      post_id: postId,
+      author_id: viewer.userId,
+      body: censored,
+      status: pending ? "pending" : "visible",
+      parent_id: parentId,
+    })
+    .select("id, body, status, created_at, edited_at, author_id, parent_id")
+    .single();
+  if (error || !created) {
+    return NextResponse.json(
+      { error: error?.message ?? "Could not post comment." },
+      { status: 500 },
+    );
   }
 
   if (settings.notify_on_comment) {
@@ -245,7 +255,7 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json(
-    { ok: true, pending },
+    { ok: true, pending, comment: created },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

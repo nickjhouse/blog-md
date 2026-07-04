@@ -16,6 +16,11 @@ type CommentsViewer = {
   isBlocked: boolean;
 } | null;
 
+// CommentItem plus a client-only flag: true while the comment exists only
+// locally (its POST is still in flight). Optimistic items render dimmed with
+// a "Posting…" chip and expose no actions until the server id arrives.
+type LocalComment = CommentItem & { optimistic?: boolean };
+
 type Props = {
   postId: string;
   postSlug: string;
@@ -35,7 +40,7 @@ const honeypotStyle: React.CSSProperties = {
 export function Comments({ postId, postSlug, locale }: Props) {
   // Thread + viewer are fetched client-side (always live, decoupled from the
   // cached page). loading covers the initial fetch.
-  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [comments, setComments] = useState<LocalComment[]>([]);
   const [viewer, setViewer] = useState<CommentsViewer>(null);
   const [blockedAuthorIds, setBlockedAuthorIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,10 +104,37 @@ export function Comments({ postId, postSlug, locale }: Props) {
     }
   }
 
-  async function postComment(
-    text: string,
-    parentId: string | null,
-  ): Promise<boolean> {
+  // Optimistic posting: append a provisional comment immediately, clear the
+  // composer, then reconcile with the server's stored row — the body may come
+  // back censored, and under approval mode the status comes back "pending"
+  // (RLS lets authors see their own pending comments, so it stays in the
+  // thread with the "awaiting approval" chip instead of vanishing). On
+  // failure the provisional item is removed, the composer text restored
+  // (unless the user already started typing again), and a scoped error shown.
+  async function postComment(text: string, parentId: string | null) {
+    if (!viewer) return;
+    const tempId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const provisionalAuthor = {
+      display_name: viewer.displayName,
+      // Own avatar isn't in the viewer payload; initials render until the
+      // next natural refetch fills it in.
+      avatar_url: null,
+    };
+    setComments((prev) => [
+      ...prev,
+      {
+        id: tempId,
+        body: text,
+        status: "visible",
+        created_at: new Date().toISOString(),
+        edited_at: null,
+        author_id: viewer.userId,
+        parent_id: parentId,
+        author: provisionalAuthor,
+        optimistic: true,
+      },
+    ]);
+
     const res = await fetch("/api/comments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -112,43 +144,58 @@ export function Comments({ postId, postSlug, locale }: Props) {
         parent_id: parentId,
         website: hp,
       }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
+    }).catch(() => null);
+    const json = res
+      ? ((await res.json().catch(() => ({}))) as {
+          error?: string;
+          comment?: CommentItem;
+        })
+      : {};
+
+    if (!res || !res.ok) {
+      setComments((prev) => prev.filter((c) => c.id !== tempId));
+      if (parentId) {
+        setReplyTo(parentId); // reopen so the restored text + error are visible
+        setReplyBody((cur) => (cur ? cur : text));
+      } else {
+        setBody((cur) => (cur ? cur : text));
+      }
       setError({
         scope: parentId ? `reply:${parentId}` : "form",
         message: json.error ?? "Could not post comment.",
       });
-      return false;
+      return;
     }
-    return true;
-  }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!body.trim()) return;
-    setSubmitting(true);
-    setError(null);
-    const ok = await postComment(body, null);
-    setSubmitting(false);
-    if (ok) {
-      setBody("");
-      refresh();
+    if (json.comment) {
+      const created = json.comment;
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === tempId ? { ...created, author: provisionalAuthor } : c,
+        ),
+      );
+    } else {
+      refresh(); // unexpected payload — fall back to a full refetch
     }
   }
 
-  async function submitReply(e: React.FormEvent, parentId: string) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!replyBody.trim()) return;
-    setSubmitting(true);
+    const text = body.trim();
+    if (!text) return;
     setError(null);
-    const ok = await postComment(replyBody, parentId);
-    setSubmitting(false);
-    if (ok) {
-      setReplyBody("");
-      setReplyTo(null);
-      refresh();
-    }
+    setBody("");
+    void postComment(text, null);
+  }
+
+  function submitReply(e: React.FormEvent, parentId: string) {
+    e.preventDefault();
+    const text = replyBody.trim();
+    if (!text) return;
+    setError(null);
+    setReplyBody("");
+    setReplyTo(null);
+    void postComment(text, parentId);
   }
 
   async function report(id: string) {
@@ -203,25 +250,39 @@ export function Comments({ postId, postSlug, locale }: Props) {
     refresh();
   }
 
-  function renderComment(c: CommentItem) {
+  function renderComment(c: LocalComment) {
     const name = c.author?.display_name?.trim() || "Anonymous";
     const initials = name.slice(0, 1).toUpperCase();
     const canDelete =
-      viewer && (viewer.isAdmin || viewer.userId === c.author_id);
+      !c.optimistic &&
+      viewer &&
+      (viewer.isAdmin || viewer.userId === c.author_id);
     const isOwn = viewer?.userId === c.author_id;
     const canReport =
+      !c.optimistic &&
       !!viewer &&
       !viewer.isAdmin &&
       !isOwn &&
       !viewer.isBlocked &&
       c.status === "visible";
     const canEdit =
-      isOwn && c.status !== "hidden" && withinEditWindow(c.created_at);
+      !c.optimistic &&
+      isOwn &&
+      c.status !== "hidden" &&
+      withinEditWindow(c.created_at);
     const reported = reportedIds.has(c.id);
     const editing = editingId === c.id;
 
     return (
-      <div className={c.status === "hidden" ? "opacity-50" : ""}>
+      <div
+        className={
+          c.status === "hidden"
+            ? "opacity-50"
+            : c.optimistic
+              ? "opacity-70"
+              : ""
+        }
+      >
         <div className="flex items-center gap-2">
           {c.author?.avatar_url ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -253,6 +314,11 @@ export function Comments({ postId, postSlug, locale }: Props) {
           {c.status === "pending" ? (
             <span className="text-xs text-(--info)">
               awaiting approval
+            </span>
+          ) : null}
+          {c.optimistic ? (
+            <span role="status" className="text-xs text-(--muted)">
+              Posting…
             </span>
           ) : null}
         </div>
@@ -316,7 +382,7 @@ export function Comments({ postId, postSlug, locale }: Props) {
                 </button>
               )
             ) : null}
-            {viewer?.isAdmin ? (
+            {viewer?.isAdmin && !c.optimistic ? (
               <button
                 type="button"
                 onClick={() =>
@@ -350,7 +416,7 @@ export function Comments({ postId, postSlug, locale }: Props) {
                 Delete
               </button>
             ) : null}
-            {viewer?.isAdmin && !isOwn ? (
+            {viewer?.isAdmin && !isOwn && !c.optimistic ? (
               (() => {
                 const blocked = blockedSet.has(c.author_id);
                 return (
@@ -448,10 +514,10 @@ export function Comments({ postId, postSlug, locale }: Props) {
                 <div className="mt-2 flex items-center gap-3">
                   <button
                     type="submit"
-                    disabled={submitting || !body.trim()}
+                    disabled={!body.trim()}
                     className="rounded-md bg-(--button-bg) px-4 py-2 text-sm font-medium text-(--button-fg) disabled:opacity-50 "
                   >
-                    {submitting ? "Posting…" : "Post comment"}
+                    Post comment
                   </button>
                 </div>
               </form>
@@ -487,7 +553,7 @@ export function Comments({ postId, postSlug, locale }: Props) {
                   <div key={c.id}>
                     {renderComment(c)}
 
-                    {canReply && c.status === "visible" ? (
+                    {canReply && c.status === "visible" && !c.optimistic ? (
                       replyTo === c.id ? (
                         <form
                           onSubmit={(e) => submitReply(e, c.id)}
@@ -515,10 +581,10 @@ export function Comments({ postId, postSlug, locale }: Props) {
                           <div className="mt-2 flex items-center gap-3 text-xs">
                             <button
                               type="submit"
-                              disabled={submitting || !replyBody.trim()}
+                              disabled={!replyBody.trim()}
                               className="rounded-md bg-(--button-bg) px-3 py-1.5 font-medium text-(--button-fg) disabled:opacity-50 "
                             >
-                              {submitting ? "Posting…" : "Post reply"}
+                              Post reply
                             </button>
                             <button
                               type="button"
