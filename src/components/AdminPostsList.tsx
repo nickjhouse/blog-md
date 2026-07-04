@@ -205,8 +205,8 @@ export function AdminPostsList({ posts }: { posts: AdminPostRow[] }) {
                         label === "published"
                           ? "text-green-700 dark:text-green-500"
                           : label === "scheduled"
-                            ? "text-blue-700 dark:text-blue-400"
-                            : "text-amber-700 dark:text-amber-500";
+                            ? "text-(--info)"
+                            : "text-(--warning)";
                       return <span className={color}>{label}</span>;
                     })()}
                     <span aria-hidden> · </span>

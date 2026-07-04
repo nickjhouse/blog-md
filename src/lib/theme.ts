@@ -39,6 +39,8 @@ export const THEME_TOKENS: ThemeToken[] = [
   { name: "--hover", label: "Hover background", group: "interaction", light: "#f5f5f5", dark: "#1a1a1a" },
   { name: "--danger", label: "Danger / error", group: "status", light: "#dc2626", dark: "#f87171" },
   { name: "--success", label: "Success", group: "status", light: "#16a34a", dark: "#4ade80" },
+  { name: "--warning", label: "Warning", group: "status", light: "#b45309", dark: "#fbbf24" },
+  { name: "--info", label: "Info", group: "status", light: "#1d4ed8", dark: "#60a5fa" },
 ];
 
 export const CORE_TOKENS = THEME_TOKENS.filter((t) => t.group === "core");
@@ -140,4 +142,6 @@ export const CONTRAST_PAIRS: { fg: string; bg: string; label: string; large?: bo
   { fg: "--muted", bg: "--background", label: "Muted text on background", large: true },
   { fg: "--accent", bg: "--background", label: "Accent on background", large: true },
   { fg: "--button-fg", bg: "--button-bg", label: "Button text on button" },
+  { fg: "--warning", bg: "--background", label: "Warning on background", large: true },
+  { fg: "--info", bg: "--background", label: "Info on background", large: true },
 ];

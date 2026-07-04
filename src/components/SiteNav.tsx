@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SignOutButton } from "./SignOutButton";
 import { ThemeToggle } from "./ThemeToggle";
@@ -15,6 +15,20 @@ export function SiteNav({
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the mobile menu and returns focus to the toggle — expected
+  // disclosure behavior for keyboard users.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   // Per-user nav is client-driven (from /api/me) so the server render carries no
   // auth state and is cache-safe. Server + pre-hydration → the logged-out shell
@@ -95,6 +109,7 @@ export function SiteNav({
         <div className="flex items-center gap-4 sm:hidden">
           <ThemeToggle />
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={() => setOpen((o) => !o)}
             aria-label="Toggle menu"

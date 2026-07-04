@@ -127,7 +127,7 @@ export function ModerationPanels({ pending, reported, blocked }: Props) {
                   <span aria-hidden> · </span>
                   {c.reportCount} report{c.reportCount === 1 ? "" : "s"}
                   {c.status === "hidden" ? (
-                    <span className="text-amber-600"> · hidden</span>
+                    <span className="text-(--warning)"> · hidden</span>
                   ) : null}
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-sm">{c.body}</p>

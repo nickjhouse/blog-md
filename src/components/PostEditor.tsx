@@ -777,6 +777,7 @@ export function PostEditor({
               }
             }}
             onBlur={() => addTag(tagInput)}
+            aria-label="Add tags — press Enter or comma to add"
             placeholder={tags.length ? "" : "Add tags (Enter or comma)"}
             className="flex-1 bg-transparent text-sm outline-hidden"
           />

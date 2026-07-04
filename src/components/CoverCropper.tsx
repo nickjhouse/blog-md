@@ -94,6 +94,25 @@ export function CoverCropper({
     drag.current = null;
   }
 
+  // Keyboard parity for the drag interaction: arrows pan the crop window
+  // (Shift = larger steps). Without this the cropper is pointer-only — zoom
+  // has the range input, but repositioning had no keyboard path at all.
+  function onViewportKeyDown(e: React.KeyboardEvent) {
+    if (!ready) return;
+    const step = e.shiftKey ? 40 : 10; // viewport px per press
+    let dx = 0;
+    let dy = 0;
+    if (e.key === "ArrowLeft") dx = -step;
+    else if (e.key === "ArrowRight") dx = step;
+    else if (e.key === "ArrowUp") dy = -step;
+    else if (e.key === "ArrowDown") dy = step;
+    else return;
+    e.preventDefault(); // keep arrows from scrolling the page behind
+    const next = clampCenter(cx + dx / dispW, cy + dy / dispH);
+    setCx(next.cx);
+    setCy(next.cy);
+  }
+
   function onZoom(z: number) {
     setZoom(z);
     // Re-clamp at the new scale (center point stays fixed).
@@ -153,11 +172,16 @@ export function CoverCropper({
       <div className="w-full max-w-lg rounded-xl border border-(--border) bg-(--surface) p-4">
         <h2 className="text-sm font-medium">{title}</h2>
         <p className="mt-1 text-xs text-(--muted)">
-          Drag to reposition, use the slider to zoom. Exported at {OUT_W}×{OUT_H}.
+          Drag or use arrow keys to reposition (Shift for bigger steps), slider
+          to zoom. Exported at {OUT_W}×{OUT_H}.
         </p>
 
         <div
           ref={viewportRef}
+          tabIndex={0}
+          role="application"
+          aria-label="Image position. Use arrow keys to reposition; hold Shift for larger steps."
+          onKeyDown={onViewportKeyDown}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

@@ -432,9 +432,9 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
               }`}
               aria-label={
                 mode === "pick"
-                  ? "Select image"
+                  ? `Select ${item.path}`
                   : selecting
-                    ? "Toggle selection"
+                    ? `Toggle selection of ${item.path}`
                     : undefined
               }
             >

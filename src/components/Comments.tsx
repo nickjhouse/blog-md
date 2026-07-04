@@ -248,10 +248,10 @@ export function Comments({ postId, postSlug, locale }: Props) {
             <span className="text-xs text-(--muted)">(edited)</span>
           ) : null}
           {c.status === "hidden" ? (
-            <span className="text-xs text-amber-600">hidden</span>
+            <span className="text-xs text-(--warning)">hidden</span>
           ) : null}
           {c.status === "pending" ? (
-            <span className="text-xs text-blue-700 dark:text-blue-400">
+            <span className="text-xs text-(--info)">
               awaiting approval
             </span>
           ) : null}
@@ -431,6 +431,7 @@ export function Comments({ postId, postSlug, locale }: Props) {
                   onChange={(e) => setBody(e.target.value)}
                   rows={3}
                   maxLength={5000}
+                  aria-label="Add a comment"
                   placeholder="Add a comment…"
                   className="w-full rounded-md border border-(--border) bg-transparent px-3 py-2 text-sm outline-hidden focus:border-(--border-strong)"
                 />
@@ -497,6 +498,7 @@ export function Comments({ postId, postSlug, locale }: Props) {
                             onChange={(e) => setReplyBody(e.target.value)}
                             rows={2}
                             maxLength={5000}
+                            aria-label={`Reply to ${c.author?.display_name?.trim() || "this comment"}`}
                             placeholder={`Reply to ${c.author?.display_name?.trim() || "this comment"}…`}
                             className="w-full rounded-md border border-(--border) bg-transparent px-3 py-2 text-sm outline-hidden focus:border-(--border-strong)"
                           />
