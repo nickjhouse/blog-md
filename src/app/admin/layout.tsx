@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { getViewerContext, getMfaStepUpRequired } from "@/lib/auth";
+import { countUnreadContactMessages } from "@/lib/contact";
+import { countModerationQueue } from "@/lib/moderation";
+import { AdminNav } from "@/components/AdminNav";
 
 // Guards every /admin route. Admits CONTRIBUTORS (authors + admins); readers go
 // home, logged-out users to sign-in. This is the coarse gate — each admin-only
@@ -18,5 +21,23 @@ export default async function AdminLayout({
   // before any admin surface loads. (Users without a factor are unaffected.)
   if (await getMfaStepUpRequired()) redirect("/verify?next=/admin");
 
-  return <>{children}</>;
+  // Persistent utility nav (admin-only; authors only manage their own posts).
+  // Rendered here rather than on the dashboard so every admin surface —
+  // editor included — keeps section navigation and the moderation/messages
+  // badges in view; no pogo-sticking through /admin to switch sections.
+  const [unreadMessages, moderationCount] = viewer.isAdmin
+    ? await Promise.all([countUnreadContactMessages(), countModerationQueue()])
+    : [0, 0];
+
+  return (
+    <>
+      {viewer.isAdmin ? (
+        <AdminNav
+          unreadMessages={unreadMessages}
+          moderationCount={moderationCount}
+        />
+      ) : null}
+      {children}
+    </>
+  );
 }

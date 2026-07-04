@@ -27,8 +27,14 @@ export type ParseResult =
 
 // Cover + OG image URLs may be an absolute http(s) URL (a Supabase Storage URL
 // or an external image) or a relative/same-origin path (e.g. `/media/...`).
-// Reject any other scheme (javascript:, data:, file:, …); empty → null.
-// `ok:false` means a scheme was present that isn't http(s).
+// Rejected (`ok:false`):
+//  - any scheme that isn't http(s) — javascript:, data:, file:, …
+//  - ASCII control characters anywhere: browsers STRIP tab/newline when
+//    parsing URLs, so "java\tscript:…" would sail past a scheme regex
+//  - protocol-relative and backslash-prefixed forms (//host, /\host, \\host —
+//    browsers treat \ like /), which are absolute URLs to another origin
+//    dressed up as relative paths
+// Empty → null.
 export function normalizeImageUrl(v: unknown): {
   ok: boolean;
   value: string | null;
@@ -36,6 +42,11 @@ export function normalizeImageUrl(v: unknown): {
   if (typeof v !== "string") return { ok: true, value: null };
   const t = v.trim();
   if (!t) return { ok: true, value: null };
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f]/.test(t)) return { ok: false, value: null };
+  if (/^[/\\][/\\]/.test(t) || t.startsWith("\\")) {
+    return { ok: false, value: null };
+  }
   if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^https?:\/\//i.test(t)) {
     return { ok: false, value: null };
   }

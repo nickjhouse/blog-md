@@ -181,7 +181,7 @@ export function AdminNav({
   const totalAlerts = unreadMessages + moderationCount;
 
   return (
-    <div className="mt-3 border-t border-(--border) pt-3 text-sm">
+    <div className="mb-6 border-b border-(--border) pb-3 text-sm">
       {/* Desktop: inline row; hubs get a hover/focus dropdown. */}
       <nav className="hidden flex-wrap items-center gap-x-4 gap-y-2 md:flex">
         {items.map((it) => (it.sub ? renderHub(it) : renderLink(it)))}

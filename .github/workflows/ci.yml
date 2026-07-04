@@ -1,0 +1,32 @@
+name: CI
+
+# Catch type errors, lint problems, and behavioral regressions BEFORE the
+# git-connected Cloudflare build runs (which would otherwise be the first —
+# and late — place a broken push surfaces).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # tests use Node's native TS type stripping (>= 22.6)
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test

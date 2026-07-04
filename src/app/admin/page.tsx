@@ -3,9 +3,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { getContributorContext } from "@/lib/auth";
 import { getAllPostsForAdmin } from "@/lib/posts";
-import { countUnreadContactMessages } from "@/lib/contact";
-import { countModerationQueue } from "@/lib/moderation";
-import { AdminNav } from "@/components/AdminNav";
 import { AdminPostsList } from "@/components/AdminPostsList";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -14,13 +11,9 @@ export default async function AdminDashboard() {
   const me = await getContributorContext();
   if (!me) redirect("/");
 
-  // Admins see all posts; authors see only their own.
+  // Admins see all posts; authors see only their own. (The utility nav +
+  // badges now render from the admin layout, on every admin page.)
   const posts = await getAllPostsForAdmin(me.isAdmin ? undefined : me.userId);
-  // Nav badges (admin-only nav below): unread contact messages + the moderation
-  // queue (pending + reported comments). Fetched in parallel.
-  const [unreadMessages, moderationCount] = me.isAdmin
-    ? await Promise.all([countUnreadContactMessages(), countModerationQueue()])
-    : [0, 0];
 
   return (
     <section>
@@ -36,14 +29,6 @@ export default async function AdminDashboard() {
           New post
         </Link>
       </div>
-      {/* Utility nav is admin-only; authors only manage their own posts. */}
-      {me.isAdmin ? (
-        <AdminNav
-          unreadMessages={unreadMessages}
-          moderationCount={moderationCount}
-        />
-      ) : null}
-
       <AdminPostsList posts={posts} />
     </section>
   );

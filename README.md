@@ -92,6 +92,22 @@ until the env vars are set.
 > public one — it's orphaned (the event trigger points at `private`):
 > `drop function if exists public.rls_auto_enable();`
 
+## Tests & CI
+
+`npm test` runs the unit suite with Node's built-in test runner — zero test
+dependencies. Tests execute the TypeScript sources directly via Node's native
+type stripping (requires **Node >= 22.6**; a tiny `--import` hook in
+`scripts/` resolves the `@/` path alias). The suite covers the pure logic most
+prone to silent regressions: profanity allow-list spans, TOC entity decoding /
+id de-duplication, export→import round-tripping, post-input validation and
+mass-assignment whitelisting, media-URL parsing (including malformed
+%-sequences), locale-aware date formatting, the open-redirect guard, the LCS
+diff, and slugify.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `tsc --noEmit`, `eslint`, and
+the tests on every push/PR — so a broken push fails in CI rather than
+surfacing for the first time in the Cloudflare build.
+
 ## Cloudflare deploy (OpenNext)
 
 1. Create the resources (names are yours to choose — just match them in
