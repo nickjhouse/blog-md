@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 // Without it, pages self-heal one at a time, up to `revalidate` (30 min for
 // the home page) after their first post-deploy hit.
 export async function POST(req: NextRequest) {
-  if (!authorizedCron(req)) {
+  if (!(await authorizedCron(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   revalidateLayout();

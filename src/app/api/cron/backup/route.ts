@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 // manifest (written last, so a missing manifest = incomplete run) and via the
 // error-alert email on failure.
 export async function POST(req: NextRequest) {
-  if (!authorizedCron(req)) {
+  if (!(await authorizedCron(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

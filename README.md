@@ -129,6 +129,13 @@ until the env vars are set.
    hook is skipped (missing config), pages self-heal via ISR within ~30 minutes
    each, or instantly after saving anything in Admin → Settings.
 
+Quota note: `next/image` optimization runs through the Workers **Images**
+binding — the free plan includes **5,000 unique transformations per month**
+(each image × each rendered width counts once; transformed variants are then
+edge-cached). A media-heavy site or a cache flush can exhaust it, after which
+transformations pass through unoptimized. Usage is visible under **Images →
+Transformations** in the Cloudflare dashboard.
+
 You can also connect the repo under **Workers & Pages → Connect to Git** — it
 detects the OpenNext setup. Git-connected builds don't run npm's `postdeploy`
 hook, so wire the revalidate step into the deploy command instead: under

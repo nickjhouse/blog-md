@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 const RECENCY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
-  if (!authorizedCron(req)) {
+  if (!(await authorizedCron(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

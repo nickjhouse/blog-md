@@ -3,10 +3,52 @@ import { NextResponse, type NextRequest } from "next/server";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
+// Cross-site request check for state-changing API calls. CSRF exposure is
+// already low (JSON content-type forces a preflight; Supabase cookies are
+// SameSite=Lax), but this makes the defense explicit instead of relying on
+// cookie defaults. Browsers send Sec-Fetch-Site on every request and Origin on
+// cross-origin mutations; requests carrying neither header are non-browser
+// clients (curl, pg_net, the deploy script) which can't ride a victim's
+// cookies — allowed through.
+function isCrossSiteMutation(request: NextRequest): boolean {
+  const method = request.method.toUpperCase();
+  if (
+    method !== "POST" &&
+    method !== "PUT" &&
+    method !== "PATCH" &&
+    method !== "DELETE"
+  ) {
+    return false;
+  }
+  const { pathname } = request.nextUrl;
+  if (!pathname.startsWith("/api/")) return false;
+  // Cron routes authenticate with a bearer secret and are called by pg_net /
+  // the deploy script (no browser, no cookies) — exempt.
+  if (pathname.startsWith("/api/cron/")) return false;
+
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  if (secFetchSite) {
+    return secFetchSite !== "same-origin" && secFetchSite !== "none";
+  }
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      return new URL(origin).origin !== request.nextUrl.origin;
+    } catch {
+      return true; // malformed Origin — reject
+    }
+  }
+  return false; // neither header → non-browser client
+}
+
 // Refreshes the Supabase auth session on each request so Server Components see a
 // valid session. No-ops gracefully until Supabase env vars are configured, so
 // the scaffold runs locally before you create your Supabase project.
 export async function middleware(request: NextRequest) {
+  if (isCrossSiteMutation(request)) {
+    return NextResponse.json({ error: "Cross-site request rejected." }, { status: 403 });
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
