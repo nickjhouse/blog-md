@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   const db = createAdminClient();
   const { data } = await db
     .from("posts")
-    .select("id, author_id, status, published_at, body_md, slug")
+    .select("id, title, author_id, status, published_at, body_md, slug")
     .in("id", ids);
   let rows = data ?? [];
   // Authors may only act on their own posts.
@@ -79,6 +79,7 @@ export async function POST(req: NextRequest) {
   let affected = 0;
   const transitioned: string[] = [];
   const failed: string[] = [];
+  const failedTitles: string[] = [];
   for (const r of rows) {
     const wasLive = isLive(r);
     // Publish immediately: stamp now if unset or scheduled in the future.
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest) {
     if (error) {
       console.error(`[bulk publish] post ${r.id} failed:`, error.message);
       failed.push(r.id);
+      failedTitles.push(r.title ?? r.id);
       continue;
     }
     affected++;
@@ -131,5 +133,6 @@ export async function POST(req: NextRequest) {
 
   // Surface per-row failures (some posts may not have published) rather than
   // reporting a silent partial success.
-  return NextResponse.json({ ok: true, affected, failed });
+  // failedTitles: authors don't have server logs — name the posts instead.
+  return NextResponse.json({ ok: true, affected, failed, failedTitles });
 }

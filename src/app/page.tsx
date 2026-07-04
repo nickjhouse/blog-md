@@ -99,7 +99,11 @@ export default async function HomePage() {
         </div>
       ) : null}
 
-      <InfiniteFeed initialPosts={feed.posts} initialHasMore={feed.hasMore} />
+      <InfiniteFeed
+        initialPosts={feed.posts}
+        initialHasMore={feed.hasMore}
+        locale={identity.locale}
+      />
     </section>
   );
 }

@@ -69,6 +69,7 @@ export function PostEditor({
 
   const [categories, setCategories] = useState(initialCategories);
   const [title, setTitle] = useState(initial?.title ?? "");
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [slugLocked, setSlugLocked] = useState(mode === "edit");
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
@@ -113,9 +114,12 @@ export function PostEditor({
   const [picker, setPicker] = useState<PickerTarget | null>(null);
 
   // Autosave: status indicator + a recovered snapshot pending the user's choice.
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">(
-    "idle",
-  );
+  const [saveStatus, setSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
+  // True from a content change until the local snapshot is written (1.5s
+  // debounce window) — the only span where closing the tab loses typing.
+  const unsavedRef = useRef(false);
   const [restorable, setRestorable] = useState<DraftSnapshot | null>(null);
   // Set when a past revision was loaded into the editor (review-before-save).
   const [restoredAt, setRestoredAt] = useState<string | null>(null);
@@ -209,9 +213,12 @@ export function PostEditor({
       firstAutosave.current = false;
       return;
     }
+    unsavedRef.current = true;
     const handle = setTimeout(async () => {
       const f = JSON.parse(draftJson) as DraftContent;
       writeDraft(postId, { ...f, savedAt: Date.now() });
+      // Local snapshot written — recoverable from here even if the tab closes.
+      unsavedRef.current = false;
       if (!postId) {
         setSaveStatus("saved"); // saved locally (new, unsaved post)
         return;
@@ -238,10 +245,23 @@ export function PostEditor({
       })
         .then((r) => r.ok)
         .catch(() => false);
-      setSaveStatus(ok ? "saved" : "idle");
+      // "error" (not silent "idle"): an expired session or dropped connection
+      // mid-writing should tell the author autosave is broken, not hide it.
+      setSaveStatus(ok ? "saved" : "error");
     }, 1500);
     return () => clearTimeout(handle);
   }, [draftJson, postId]);
+
+  // Warn before closing the tab inside the autosave debounce window — the
+  // one span where typing exists in neither the local snapshot nor the server.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!unsavedRef.current) return;
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   function restoreDraft() {
     if (!restorable) return;
@@ -390,7 +410,16 @@ export function PostEditor({
   function onPick(url: string) {
     if (picker === "cover") setCoverImage(url);
     else if (picker === "og") setOgImage(url);
-    else if (picker === "inline") insertAtCursor(`![](${url})`);
+    else if (picker === "inline") {
+      // Ask for alt text at insert time — `![](url)` accumulates alt-less
+      // images. Cancel/empty = decorative (empty alt is valid and correct
+      // for purely decorative images).
+      const alt =
+        window.prompt(
+          "Describe this image (alt text) — leave empty if decorative:",
+        ) ?? "";
+      insertAtCursor(`![${alt.trim()}](${url})`);
+    }
   }
 
   async function addCategory() {
@@ -442,6 +471,13 @@ export function PostEditor({
   }
 
   async function save(status: "draft" | "published") {
+    // Inline validation beats the API round-trip — and focus the field, since
+    // the error text renders near the buttons while Title is at the top.
+    if (!title.trim()) {
+      setError("Title is required.");
+      titleInputRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     const payload = {
@@ -569,6 +605,7 @@ export function PostEditor({
       <label className="block text-sm font-medium">
         Title
         <input
+          ref={titleInputRef}
           value={title}
           onChange={(e) => onTitleChange(e.target.value)}
           className={inputClass}
@@ -1113,7 +1150,11 @@ export function PostEditor({
         />
       ) : null}
 
-      {error ? <p className="text-sm text-(--danger)">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-(--danger)">
+          {error}
+        </p>
+      ) : null}
 
       <div className="flex items-center gap-3 border-t border-(--border) pt-4">
         <button
@@ -1133,7 +1174,9 @@ export function PostEditor({
           Save draft
         </button>
         <span
-          className="text-xs text-(--muted)"
+          className={`text-xs ${
+            saveStatus === "error" ? "text-(--danger)" : "text-(--muted)"
+          }`}
           aria-live="polite"
         >
           {saveStatus === "saving"
@@ -1142,7 +1185,9 @@ export function PostEditor({
               ? postId
                 ? "Autosaved"
                 : "Saved locally"
-              : ""}
+              : saveStatus === "error"
+                ? "Couldn’t autosave — check your connection"
+                : ""}
         </span>
         {mode === "edit" ? (
           <button

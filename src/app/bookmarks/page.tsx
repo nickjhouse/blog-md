@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getViewerContext } from "@/lib/auth";
 import { getBookmarkedPosts } from "@/lib/bookmarks";
 import { PostListItem } from "@/components/PostListItem";
+import { getSiteIdentity } from "@/lib/identity";
 
 export const metadata: Metadata = {
   title: "Saved",
@@ -16,7 +17,10 @@ export default async function BookmarksPage() {
   const viewer = await getViewerContext();
   if (!viewer) redirect("/login?next=/bookmarks");
 
-  const posts = await getBookmarkedPosts(viewer.userId);
+  const [posts, identity] = await Promise.all([
+    getBookmarkedPosts(viewer.userId),
+    getSiteIdentity(),
+  ]);
 
   return (
     <section>
@@ -31,7 +35,9 @@ export default async function BookmarksPage() {
             Nothing saved yet. Tap “Save” on any post to add it here.
           </p>
         ) : (
-          posts.map((post) => <PostListItem key={post.id} post={post} />)
+          posts.map((post) => (
+            <PostListItem key={post.id} post={post} locale={identity.locale} />
+          ))
         )}
       </div>
     </section>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "./SessionProvider";
+import { ActionFlash, useActionFlash } from "./ActionFlash";
 
 type Props = {
   postId: string;
@@ -37,6 +38,7 @@ export function ReactionButton({ postId, postSlug, initialCount }: Props) {
   const [count, setCount] = useState(initialCount);
   const [liked, setLiked] = useState(false);
   const [pending, setPending] = useState(false);
+  const { flash, message } = useActionFlash();
   // Bumped on every toggle. The refresh fetch records the value when it starts
   // and only applies its result if it hasn't changed — so a GET that resolves
   // AFTER the user toggled can't clobber the toggle's (authoritative) result.
@@ -98,16 +100,19 @@ export function ReactionButton({ postId, postSlug, initialCount }: Props) {
       setLiked(data.liked);
       setCount(data.count);
     } catch {
-      // Revert on failure.
+      // Revert on failure — and say so; a silent revert reads as a broken button.
       setLiked(!nextLiked);
       setCount((c) => c + (nextLiked ? -1 : 1));
+      flash("Couldn\u2019t update \u2014 try again");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <button
+    <span className="relative inline-flex">
+      <ActionFlash message={message} />
+      <button
       type="button"
       onClick={toggle}
       disabled={pending}
@@ -121,6 +126,7 @@ export function ReactionButton({ postId, postSlug, initialCount }: Props) {
     >
       <Heart filled={liked} />
       <span>{count}</span>
-    </button>
+      </button>
+    </span>
   );
 }

@@ -4,7 +4,13 @@ import type { PostListed } from "@/lib/posts";
 
 // Compact "you might also like" list shown under a post. Renders nothing when
 // there are no related posts, so the post page can include it unconditionally.
-export function RelatedPosts({ posts }: { posts: PostListed[] }) {
+export function RelatedPosts({
+  posts,
+  locale,
+}: {
+  posts: PostListed[];
+  locale?: string;
+}) {
   if (posts.length === 0) return null;
 
   return (
@@ -29,7 +35,7 @@ export function RelatedPosts({ posts }: { posts: PostListed[] }) {
                   <span aria-hidden> · </span>
                 </>
               ) : null}
-              {formatDate(post.published_at)}
+              {formatDate(post.published_at, locale)}
             </div>
           </li>
         ))}

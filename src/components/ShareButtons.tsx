@@ -31,6 +31,7 @@ function Icon({ path }: { path: string }) {
 
 export function ShareButtons({ url, title }: Props) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const u = encodeURIComponent(url);
   const t = encodeURIComponent(title);
@@ -59,13 +60,31 @@ export function ShareButtons({ url, title }: Props) {
   ];
 
   async function copy() {
+    setCopyFailed(false);
     try {
-      await navigator.clipboard.writeText(url);
+      // Clipboard API needs a secure context; fall back to the legacy
+      // execCommand path (temp textarea) on http/older browsers so the
+      // button doesn't silently do nothing.
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        if (!ok) throw new Error("execCommand failed");
+      }
       track("share", { network: "copy" });
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // clipboard unavailable — ignore
+      setCopyFailed(true);
+      setTimeout(() => setCopyFailed(false), 2500);
     }
   }
 
@@ -93,6 +112,11 @@ export function ShareButtons({ url, title }: Props) {
           <Icon path={copied ? UI_ICONS.check : UI_ICONS.link} />
           {copied ? "Copied" : "Copy link"}
         </button>
+        {copyFailed ? (
+          <span role="alert" className="self-center text-xs text-(--danger)">
+            Couldn’t copy — select the address bar instead
+          </span>
+        ) : null}
       </div>
     </div>
   );

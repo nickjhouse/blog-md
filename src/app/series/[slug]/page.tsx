@@ -67,7 +67,7 @@ export default async function SeriesPage({ params }: { params: Params }) {
           <p className="text-(--muted)">No published parts yet.</p>
         ) : (
           series.parts.map((post) => (
-            <PostListItem key={post.id} post={post} />
+            <PostListItem key={post.id} post={post} locale={identity.locale} />
           ))
         )}
       </div>

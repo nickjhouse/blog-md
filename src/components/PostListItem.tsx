@@ -3,7 +3,13 @@ import { formatDate } from "@/lib/format";
 import type { PostListed } from "@/lib/posts";
 
 // A single row in the clean & minimal feed: category · date, title, excerpt.
-export function PostListItem({ post }: { post: PostListed }) {
+export function PostListItem({
+  post,
+  locale,
+}: {
+  post: PostListed;
+  locale?: string;
+}) {
   return (
     <article className="relative mb-4 rounded-xl border border-(--border) bg-(--surface) p-5 transition-colors hover:border-(--accent) focus-within:border-(--accent)">
       <div className="text-xs text-(--muted)">
@@ -19,7 +25,7 @@ export function PostListItem({ post }: { post: PostListed }) {
             <span aria-hidden> · </span>
           </>
         ) : null}
-        {formatDate(post.published_at)}
+        {formatDate(post.published_at, locale)}
         {post.reading_minutes ? (
           <>
             <span aria-hidden> · </span>

@@ -13,10 +13,12 @@ export function InfiniteFeed({
   initialHasMore,
   categoryId = null,
   emptyMessage = "No posts yet. Check back soon.",
+  locale,
 }: {
   initialPosts: PostListed[];
   initialHasMore: boolean;
   categoryId?: string | null;
+  locale?: string;
   emptyMessage?: string;
 }) {
   const [posts, setPosts] = useState(initialPosts);
@@ -78,7 +80,7 @@ export function InfiniteFeed({
       {posts.length === 0 ? (
         <p className="text-black/60 dark:text-white/60">{emptyMessage}</p>
       ) : (
-        posts.map((post) => <PostListItem key={post.id} post={post} />)
+        posts.map((post) => <PostListItem key={post.id} post={post} locale={locale} />)
       )}
 
       {error ? (

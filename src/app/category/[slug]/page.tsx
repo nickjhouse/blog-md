@@ -87,6 +87,7 @@ export default async function CategoryPage({ params }: { params: Params }) {
         initialPosts={posts}
         initialHasMore={feed.hasMore}
         categoryId={category.id}
+        locale={identity.locale}
         emptyMessage="No posts in this category yet."
       />
     </section>

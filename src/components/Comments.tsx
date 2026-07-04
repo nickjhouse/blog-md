@@ -19,6 +19,9 @@ type CommentsViewer = {
 type Props = {
   postId: string;
   postSlug: string;
+  // Site locale for date rendering (defaults to en-US). Comments render
+  // client-side only (fetched after mount), so no hydration concern.
+  locale?: string;
 };
 
 const honeypotStyle: React.CSSProperties = {
@@ -29,7 +32,7 @@ const honeypotStyle: React.CSSProperties = {
   opacity: 0,
 };
 
-export function Comments({ postId, postSlug }: Props) {
+export function Comments({ postId, postSlug, locale }: Props) {
   // Thread + viewer are fetched client-side (always live, decoupled from the
   // cached page). loading covers the initial fetch.
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -39,7 +42,12 @@ export function Comments({ postId, postSlug }: Props) {
 
   const [body, setBody] = useState("");
   const [hp, setHp] = useState(""); // honeypot — real users leave it empty
-  const [error, setError] = useState<string | null>(null);
+  // scope: "form" (main form), `reply:<id>` (a reply form), or a comment id
+  // (edit/report/hide/delete/block on that comment) — so the message renders
+  // next to the action that failed, not far away above the thread.
+  const [error, setError] = useState<{ scope: string; message: string } | null>(
+    null,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -107,7 +115,10 @@ export function Comments({ postId, postSlug }: Props) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setError(json.error ?? "Could not post comment.");
+      setError({
+        scope: parentId ? `reply:${parentId}` : "form",
+        message: json.error ?? "Could not post comment.",
+      });
       return false;
     }
     return true;
@@ -149,7 +160,7 @@ export function Comments({ postId, postSlug }: Props) {
     });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
-      setError(j.error ?? "Could not report comment.");
+      setError({ scope: id, message: j.error ?? "Could not report comment." });
       return;
     }
     setReportedIds((prev) => new Set(prev).add(id));
@@ -173,7 +184,7 @@ export function Comments({ postId, postSlug }: Props) {
     setSubmitting(false);
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
-      setError(j.error ?? "Could not save edit.");
+      setError({ scope: id, message: j.error ?? "Could not save edit." });
       return;
     }
     setEditingId(null);
@@ -181,12 +192,12 @@ export function Comments({ postId, postSlug }: Props) {
     refresh();
   }
 
-  async function runAction(url: string, options: RequestInit) {
+  async function runAction(url: string, options: RequestInit, scope: string) {
     setError(null);
     const res = await fetch(url, options);
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
-      setError(j.error ?? "Something went wrong.");
+      setError({ scope, message: j.error ?? "Something went wrong." });
       return;
     }
     refresh();
@@ -231,7 +242,7 @@ export function Comments({ postId, postSlug }: Props) {
           )}
           <span className="text-sm font-medium">{name}</span>
           <span className="text-xs text-black/55 dark:text-white/40">
-            {formatDate(c.created_at)}
+            {formatDate(c.created_at, locale)}
           </span>
           {c.edited_at ? (
             <span className="text-xs text-(--muted)">(edited)</span>
@@ -309,13 +320,17 @@ export function Comments({ postId, postSlug }: Props) {
               <button
                 type="button"
                 onClick={() =>
-                  runAction(`/api/comments/${c.id}`, {
+                  runAction(
+                    `/api/comments/${c.id}`,
+                    {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
                       status: c.status === "hidden" ? "visible" : "hidden",
                     }),
-                  })
+                    },
+                    c.id,
+                  )
                 }
                 className="hover:underline"
               >
@@ -327,7 +342,7 @@ export function Comments({ postId, postSlug }: Props) {
                 type="button"
                 onClick={() => {
                   if (confirm("Delete this comment?")) {
-                    runAction(`/api/comments/${c.id}`, { method: "DELETE" });
+                    runAction(`/api/comments/${c.id}`, { method: "DELETE" }, c.id);
                   }
                 }}
                 className="hover:underline"
@@ -347,11 +362,15 @@ export function Comments({ postId, postSlug }: Props) {
                         ? `Block ${name} from commenting?`
                         : `Unblock ${name}?`;
                       if (confirm(msg)) {
-                        runAction(`/api/admin/users/${c.author_id}/block`, {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ blocked: next }),
-                        });
+                        runAction(
+                          `/api/admin/users/${c.author_id}/block`,
+                          {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ blocked: next }),
+                          },
+                          c.id,
+                        );
                       }
                     }}
                     className={
@@ -366,6 +385,11 @@ export function Comments({ postId, postSlug }: Props) {
               })()
             ) : null}
           </div>
+        ) : null}
+        {error && error.scope === c.id ? (
+          <p role="alert" className="mt-2 text-sm text-(--danger)">
+            {error.message}
+          </p>
         ) : null}
       </div>
     );
@@ -444,8 +468,10 @@ export function Comments({ postId, postSlug }: Props) {
             </p>
           )}
 
-          {error ? (
-            <p role="alert" className="mt-3 text-sm text-(--danger)">{error}</p>
+          {error && error.scope === "form" ? (
+            <p role="alert" className="mt-3 text-sm text-(--danger)">
+              {error.message}
+            </p>
           ) : null}
 
           <div className="mt-8 space-y-6">
@@ -503,6 +529,11 @@ export function Comments({ postId, postSlug }: Props) {
                               Cancel
                             </button>
                           </div>
+                          {error && error.scope === `reply:${c.id}` ? (
+                            <p role="alert" className="mt-2 text-xs text-(--danger)">
+                              {error.message}
+                            </p>
+                          ) : null}
                         </form>
                       ) : (
                         <button

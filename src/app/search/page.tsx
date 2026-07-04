@@ -3,6 +3,7 @@ import { searchPosts } from "@/lib/posts";
 import { PostListItem } from "@/components/PostListItem";
 import { SearchBox } from "@/components/SearchBox";
 import { SearchTracker } from "@/components/SearchTracker";
+import { getSiteIdentity } from "@/lib/identity";
 
 export const metadata: Metadata = {
   title: "Search",
@@ -22,7 +23,10 @@ export default async function SearchPage({
 }) {
   const { q } = await searchParams;
   const query = (q ?? "").trim();
-  const results = query ? await searchPosts(query) : [];
+  const [results, identity] = await Promise.all([
+    query ? searchPosts(query) : Promise.resolve([]),
+    getSiteIdentity(),
+  ]);
 
   return (
     <section>
@@ -43,7 +47,7 @@ export default async function SearchPage({
           </p>
           <div className="mt-2">
             {results.map((post) => (
-              <PostListItem key={post.id} post={post} />
+              <PostListItem key={post.id} post={post} locale={identity.locale} />
             ))}
           </div>
         </div>

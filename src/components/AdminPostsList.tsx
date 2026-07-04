@@ -75,10 +75,20 @@ export function AdminPostsList({ posts }: { posts: AdminPostRow[] }) {
       return;
     }
     // Publish can partially fail per-row — surface that instead of looking clean.
-    const json = (await res.json().catch(() => ({}))) as { failed?: string[] };
+    const json = (await res.json().catch(() => ({}))) as {
+      failed?: string[];
+      failedTitles?: string[];
+    };
     if (json.failed && json.failed.length > 0) {
       const n = json.failed.length;
-      setError(`${n} post${n === 1 ? "" : "s"} could not be published — check the logs.`);
+      // Name the posts — authors can't "check the logs".
+      const titles = (json.failedTitles ?? []).slice(0, 5).map((t) => `\u201C${t}\u201D`);
+      const more = n - titles.length;
+      setError(
+        `${n} post${n === 1 ? "" : "s"} could not be published${
+          titles.length ? `: ${titles.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""
+        }. Try again \u2014 if it persists, open the post and save it individually.`,
+      );
     }
     setSelected(new Set());
     router.refresh();

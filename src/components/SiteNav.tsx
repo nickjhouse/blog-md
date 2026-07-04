@@ -21,7 +21,7 @@ export function SiteNav({
   // (session is null until the client fetch resolves), then it swaps to the
   // signed-in links. Anonymous visitors — whom we cache for — see correct nav
   // immediately; signed-in users see a brief swap on full loads only.
-  const { session } = useSession();
+  const { session, loading } = useSession();
 
   const links = (
     <>
@@ -52,6 +52,13 @@ export function SiteNav({
           </Link>
           <SignOutButton />
         </>
+      ) : loading ? (
+        // Placeholder while /api/me resolves: signed-in users on a full load
+        // otherwise see "Sign in" flash before their links swap in.
+        <span
+          className="inline-block h-4 w-14 animate-pulse rounded-sm bg-(--hover)"
+          aria-hidden="true"
+        />
       ) : (
         <Link href="/login" className="hover:underline" onClick={close}>
           Sign in

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "./SessionProvider";
+import { ActionFlash, useActionFlash } from "./ActionFlash";
 
 type Props = {
   postId: string;
@@ -33,6 +34,7 @@ export function BookmarkButton({ postId, postSlug }: Props) {
   const isSignedIn = !!session;
   const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
+  const { flash, message } = useActionFlash();
 
   useEffect(() => {
     if (!session) {
@@ -79,14 +81,17 @@ export function BookmarkButton({ postId, postSlug }: Props) {
       const data = (await res.json()) as { bookmarked: boolean };
       setSaved(data.bookmarked);
     } catch {
-      setSaved(!next); // revert
+      setSaved(!next); // revert — and say so (silent revert reads as broken)
+      flash("Couldn\u2019t save \u2014 try again");
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <button
+    <span className="relative inline-flex">
+      <ActionFlash message={message} />
+      <button
       type="button"
       onClick={toggle}
       disabled={pending}
@@ -100,6 +105,7 @@ export function BookmarkButton({ postId, postSlug }: Props) {
     >
       <BookmarkIcon filled={saved} />
       <span>{saved ? "Saved" : "Save"}</span>
-    </button>
+      </button>
+    </span>
   );
 }

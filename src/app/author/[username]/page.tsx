@@ -145,7 +145,9 @@ export default async function AuthorPage({ params }: { params: Params }) {
         {data.posts.length === 0 ? (
           <p className="text-(--muted)">No posts yet.</p>
         ) : (
-          data.posts.map((post) => <PostListItem key={post.id} post={post} />)
+          data.posts.map((post) => (
+            <PostListItem key={post.id} post={post} locale={identity.locale} />
+          ))
         )}
       </div>
     </section>

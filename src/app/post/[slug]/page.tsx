@@ -168,7 +168,7 @@ export default async function PostPage({ params }: { params: Params }) {
             <span aria-hidden> · </span>
           </>
         ) : null}
-        {formatDate(post.published_at)}
+        {formatDate(post.published_at, identity.locale)}
         {post.author?.display_name ? (
           <>
             <span aria-hidden> · </span>
@@ -235,9 +235,9 @@ export default async function PostPage({ params }: { params: Params }) {
 
       <ShareButtons url={`${SITE_URL}/post/${post.slug}`} title={post.title} />
 
-      <RelatedPosts posts={related} />
+      <RelatedPosts posts={related} locale={identity.locale} />
 
-      <Comments postId={post.id} postSlug={post.slug} />
+      <Comments postId={post.id} postSlug={post.slug} locale={identity.locale} />
     </article>
   );
 }

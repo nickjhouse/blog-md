@@ -77,7 +77,9 @@ export default async function TagPage({ params }: { params: Params }) {
             No posts with this tag yet.
           </p>
         ) : (
-          posts.map((post) => <PostListItem key={post.id} post={post} />)
+          posts.map((post) => (
+            <PostListItem key={post.id} post={post} locale={identity.locale} />
+          ))
         )}
       </div>
     </section>
