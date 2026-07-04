@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export type CommentItem = {
   id: string;
@@ -31,12 +32,15 @@ export async function getCommentsForPost(
 
 // Admin-only: which of these author ids are currently blocked. Used to show
 // Block vs Unblock. Kept separate so block state isn't broadcast to everyone.
+// Service-role client: is_blocked isn't SELECT-grantable to the API roles
+// (migration 0004). The only caller (GET /api/comments) gates this behind
+// viewer.isAdmin, so the block state still reaches admins exclusively.
 export async function getBlockedAuthorIds(
   authorIds: string[],
 ): Promise<string[]> {
   if (authorIds.length === 0) return [];
-  const supabase = await createClient();
-  const { data, error } = await supabase
+  const admin = createAdminClient();
+  const { data, error } = await admin
     .from("profiles")
     .select("id")
     .in("id", authorIds)

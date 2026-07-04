@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { UserRole } from "@/lib/supabase/enums";
 
 type AuthUser = { id: string; email: string | null };
@@ -43,8 +44,12 @@ export const getViewerContext = cache(
     const user = await getCurrentUser();
     if (!user) return null;
 
-    const supabase = await createClient();
-    const { data: profile } = await supabase
+    // Service-role read: is_blocked/notify_on_reply are no longer SELECT-
+    // grantable to the API roles (migration 0004 — they'd be readable for ANY
+    // user, not just the viewer's own row). Safe: this only ever runs with a
+    // verified session, scoped to that user's id.
+    const admin = createAdminClient();
+    const { data: profile } = await admin
       .from("profiles")
       .select("display_name, role, is_blocked, notify_on_reply")
       .eq("id", user.id)
