@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin, parseJson } from "@/lib/route-guards";
-import { updateSettings, type SiteSettings } from "@/lib/settings";
+import { getSettings, updateSettings, type SiteSettings } from "@/lib/settings";
 import { revalidateLayout } from "@/lib/revalidate";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { nowISO } from "@/lib/published";
+import { serverError } from "@/lib/api-error";
 
 // Update site settings (approval toggle, notify toggle) — admin only.
 export async function PUT(req: NextRequest) {
@@ -59,6 +62,27 @@ export async function PUT(req: NextRequest) {
   }
   if (typeof o.contact_enabled === "boolean") {
     patch.contact_enabled = o.contact_enabled;
+  }
+
+  // Belt-and-suspenders for the auto-newsletter toggle: when it flips on, mark
+  // every already-live post as newsletter-handled so the catch-up cron can never
+  // broadcast historical posts (see migration 0003 + the cron's recency window).
+  // Runs BEFORE the settings write — if the backfill fails, the toggle stays off
+  // rather than enabling with unhandled history. Idempotent, and deliberately
+  // leaves scheduled (future-dated) posts untouched so their newsletter still
+  // fires when they go live.
+  if (patch.auto_newsletter_on_publish === true) {
+    const current = await getSettings();
+    if (!current.auto_newsletter_on_publish) {
+      const now = nowISO();
+      const { error } = await createAdminClient()
+        .from("posts")
+        .update({ newsletter_sent_at: now })
+        .eq("status", "published")
+        .lte("published_at", now)
+        .is("newsletter_sent_at", null);
+      if (error) return serverError(error);
+    }
   }
 
   await updateSettings(patch);

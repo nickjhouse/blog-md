@@ -23,6 +23,15 @@ function authorized(req: NextRequest): boolean {
 // Catches posts that went live via a future-dated published_at (nothing fires at
 // that moment). Triggered by Supabase pg_cron + pg_net (see README.md).
 // Idempotent: sendPostNewsletter claims atomically, so re-runs never double-send.
+
+// Only consider posts that went live within this window. The cron exists solely
+// to catch scheduled posts crossing their publish time (immediate publishes send
+// via the publish route), so anything older than a week is never legitimately
+// "due" — this guard prevents a mass-send of historical posts if the toggle is
+// flipped on after a period of being off (see migration 0003 for the backfill
+// that handles pre-existing posts).
+const RECENCY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
 export async function POST(req: NextRequest) {
   if (!authorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -39,6 +48,7 @@ export async function POST(req: NextRequest) {
     .select("id, author_id")
     .eq("status", "published")
     .lte("published_at", new Date().toISOString())
+    .gte("published_at", new Date(Date.now() - RECENCY_WINDOW_MS).toISOString())
     .is("newsletter_sent_at", null)
     .order("published_at", { ascending: true })
     .limit(50);
