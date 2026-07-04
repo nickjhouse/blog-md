@@ -184,6 +184,23 @@ select cron.schedule('db-backup', '0 3 * * *', $$
 $$);
 ```
 
+Data retention runs entirely inside Postgres — no Worker route, no pg_net, no
+secret. `private.prune_data()` (migration `0006`) deletes analytics events older
+than 180 days, caps post revisions at the newest 30 per post, drops error-alert
+fingerprints not seen in 90 days, and clears newsletter confirmations expired
+more than 7 days ago. Schedule it daily at 03:30 — after the 03:00 backup, so
+each backup captures data before it's pruned:
+
+```sql
+select cron.schedule('prune-data', '30 3 * * *', $$
+  select private.prune_data();
+$$);
+```
+
+The function returns per-table deleted-row counts, so `cron.job_run_details`
+shows what each run did. Retention values live in the function body — adjust
+with a follow-up migration if needed.
+
 Keep the Vault `cron_secret` and the Worker `CRON_SECRET` in sync (Vault feeds
 pg_cron; the Worker validates). Everything else works without any of this.
 
