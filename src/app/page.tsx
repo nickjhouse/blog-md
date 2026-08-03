@@ -16,7 +16,7 @@ import { JsonLd } from "@/components/JsonLd";
 // so crawler/monitor traffic can't keep it perpetually expired and trigger a
 // revalidation storm against the free-tier database.
 export const dynamic = "force-static";
-export const revalidate = 1800;
+export const revalidate = 7200; // fallback only — publishes revalidate on-demand
 
 export default async function HomePage() {
   const [feed, categories, series, identity, settings] = await Promise.all([

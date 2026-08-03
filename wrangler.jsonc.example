@@ -62,8 +62,11 @@
 		}
 	],
 	// OpenNext caching Durable Objects. NEXT_CACHE_DO_QUEUE (DOQueueHandler)
-	// processes/dedupes ISR revalidations. SQLite-backed (free-tier eligible),
-	// created on deploy — no provisioning.
+	// is NO LONGER USED — revalidations run through the in-memory queue (see
+	// open-next.config.ts; the DO queue blew through Workers-free DO limits
+	// under crawler traffic). The binding stays because the worker exports the
+	// class unconditionally; idle, it performs zero operations and costs
+	// nothing. Safe to leave as-is.
 	"durable_objects": {
 		"bindings": [
 			{

@@ -37,7 +37,7 @@ type Params = Promise<{ slug: string }>;
 // dynamic and re-renders every request (revalidate alone is ignored). The page
 // uses no dynamic APIs (cookies/headers/searchParams), so forcing static is safe.
 export const dynamic = "force-static";
-export const revalidate = 3600;
+export const revalidate = 86400; // fallback only — edits revalidate on-demand
 
 export async function generateMetadata({
   params,

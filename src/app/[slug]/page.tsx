@@ -15,7 +15,7 @@ type Params = Promise<{ slug: string }>;
 // down promptly (admins always see live; on-demand revalidation later makes it
 // instant). Disabled-page preview is the admin /admin/pages/[id]/preview route.
 export const dynamic = "force-static";
-export const revalidate = 300;
+export const revalidate = 86400; // fallback only — page edits revalidate on-demand
 
 export async function generateMetadata({
   params,
