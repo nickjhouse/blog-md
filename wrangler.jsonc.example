@@ -61,24 +61,25 @@
 			"bucket_name": "my-blog-cache"
 		}
 	],
-	// OpenNext caching Durable Objects. NEXT_CACHE_DO_QUEUE (DOQueueHandler)
-	// is NO LONGER USED — revalidations run through the in-memory queue (see
-	// open-next.config.ts; the DO queue blew through Workers-free DO limits
-	// under crawler traffic). The binding stays because the worker exports the
-	// class unconditionally; idle, it performs zero operations and costs
-	// nothing. Safe to leave as-is.
-	"durable_objects": {
-		"bindings": [
-			{
-				"name": "NEXT_CACHE_DO_QUEUE",
-				"class_name": "DOQueueHandler"
-			}
-		]
-	},
+	// Durable Objects: none. Revalidations run through the in-memory queue
+	// (see open-next.config.ts) — the previous DO queue (NEXT_CACHE_DO_QUEUE /
+	// DOQueueHandler) blew through Workers-free DO limits under crawler
+	// traffic, and with memoryQueue configured the build no longer exports the
+	// class, so a leftover binding draws a wrangler warning. The migration
+	// history below creates then deletes the class: v2 is what actually
+	// removes it (and its stored data) from accounts that deployed the DO
+	// era; fresh installs just replay a harmless create+delete on first
+	// deploy. Keep both tags — migration history must not be rewritten.
 	"migrations": [
 		{
 			"tag": "v1",
 			"new_sqlite_classes": [
+				"DOQueueHandler"
+			]
+		},
+		{
+			"tag": "v2",
+			"deleted_classes": [
 				"DOQueueHandler"
 			]
 		}
