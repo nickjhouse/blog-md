@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  isMigrationVersionClash,
   mergeAllowList,
   passwordMatches,
   pendingMigrations,
@@ -87,4 +88,15 @@ test("validateFinishInput normalizes and rejects bad input", () => {
   assert.equal(validateFinishInput({ ...good, siteName: "" }).ok, false);
   assert.equal(validateFinishInput({ ...good, contactEmail: "x@" }).ok, false);
   assert.equal(validateFinishInput(null).ok, false);
+});
+
+test("isMigrationVersionClash spots a same-second history clash only", () => {
+  assert.equal(
+    isMigrationVersionClash(
+      'duplicate key value violates unique constraint "schema_migrations_pkey"',
+    ),
+    true,
+  );
+  assert.equal(isMigrationVersionClash('relation "profiles" already exists'), false);
+  assert.equal(isMigrationVersionClash("syntax error at or near \"x\""), false);
 });

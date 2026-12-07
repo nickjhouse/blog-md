@@ -32,6 +32,19 @@ export function pendingMigrations<T extends { name: string }>(
   return all.filter((m) => !applied.has(m.name));
 }
 
+/**
+ * Supabase's migrations endpoint versions each migration with a
+ * SECONDS-resolution timestamp, so two applied within the same second collide
+ * on the history table's primary key. True when an error is that clash (the
+ * migration's own SQL was rolled back with it, so retrying is safe).
+ */
+export function isMigrationVersionClash(message: string): boolean {
+  return /schema_migrations/i.test(message) && /duplicate key|already exists|unique/i.test(message);
+}
+
+/** Gap between migration applies so each gets its own timestamp version. */
+export const MIGRATION_SPACING_MS = 1100;
+
 // ---- Auth redirect allow-list --------------------------------------------------
 
 /**

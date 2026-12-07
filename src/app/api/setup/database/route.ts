@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jsonError } from "@/lib/api-error";
 import { getSupabaseUrl } from "@/lib/supabase/env";
-import { mergeAllowList, pendingMigrations, projectRefFromUrl } from "@/lib/setup/core";
+import {
+  MIGRATION_SPACING_MS,
+  isMigrationVersionClash,
+  mergeAllowList,
+  pendingMigrations,
+  projectRefFromUrl,
+} from "@/lib/setup/core";
 import { MIGRATIONS } from "@/lib/setup/migrations.generated";
 import {
   ManagementApiError,
@@ -71,12 +77,24 @@ export async function POST(req: NextRequest) {
           409,
         );
     }
+    // Supabase versions each applied migration with a seconds-resolution
+    // timestamp, so back-to-back applies can land in the same second and
+    // clash. Space them out, and retry once if a clash happens anyway.
+    let lastAppliedAt = 0;
     for (const m of pendingMigrations(MIGRATIONS, done)) {
       try {
-        await applyMigration(token, ref, m.name, m.sql);
+        await sleep(lastAppliedAt + MIGRATION_SPACING_MS - Date.now());
+        try {
+          await applyMigration(token, ref, m.name, m.sql);
+        } catch (e) {
+          if (!(e instanceof ManagementApiError && isMigrationVersionClash(e.message))) throw e;
+          await sleep(MIGRATION_SPACING_MS);
+          await applyMigration(token, ref, m.name, m.sql);
+        }
       } catch (e) {
         return managementFailure(e, `running migration ${m.name}`, applied);
       }
+      lastAppliedAt = Date.now();
       applied.push(m.name);
     }
     // Make the new tables visible to the API right away.
@@ -97,6 +115,10 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ ok: true, applied, siteUrl });
+}
+
+function sleep(ms: number) {
+  return ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve();
 }
 
 // The scoped-token permissions /setup needs (also listed in SetupWizard).
