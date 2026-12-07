@@ -69,6 +69,16 @@ const nextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
+  // The site feed lives at /feed.xml, but people and feed readers often guess
+  // /rss.xml, /rss or /feed. Send those to the real feed instead of a slow
+  // uncached 404. (These paths are also in RESERVED_SLUGS in src/lib/pages.ts.)
+  async redirects() {
+    return ["/rss.xml", "/rss", "/feed"].map((source) => ({
+      source,
+      destination: "/feed.xml",
+      permanent: true,
+    }));
+  },
 };
 
 export default nextConfig;
