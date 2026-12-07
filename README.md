@@ -193,10 +193,12 @@ surfacing for the first time in the Cloudflare build.
    hook is skipped (missing config), pages self-heal via ISR within ~30 minutes
    each, or instantly after saving anything in Admin → Settings.
 
-Size note: the Workers **free plan caps a Worker at 3 MB compressed**, and
-blog-md currently builds to about **2.8 MB**. Wrangler prints the size on every
-deploy; keep an eye on it before adding large dependencies (the paid plan's cap
-is 10 MB).
+Size note: since September 2026 Cloudflare counts only the **uncompressed**
+Worker size, capped at **64 MiB on every plan** (the old 3 MB-compressed free
+plan cap is gone). blog-md builds to about **12.5 MiB** uncompressed (~2.8 MB
+gzip), so there's plenty of headroom. Wrangler prints `Total Upload` on every
+deploy; that's the number that counts. Startup time (global scope must run in
+under 1 second) is the practical reason to still avoid very large dependencies.
 
 Quota note: `next/image` optimization runs through the Workers **Images**
 binding — the free plan includes **5,000 unique transformations per month**
@@ -220,80 +222,57 @@ runtime variables). Without this, deploys still work — pages just show default
 theme/identity until ISR self-heals (~30 min per page) or an admin setting is
 saved.
 
-## Scheduled jobs (optional)
+## Scheduled jobs
 
-Auto-sending newsletters on publish and nightly DB backups run through Supabase
-**pg_cron** + **pg_net**, which call the `/api/cron/*` routes. Both extensions
-(plus **Supabase Vault**) are already installed by the baseline — `0001_init.sql`
-creates `pg_cron`, `pg_net`, and `supabase_vault` — so you only need to store the
-secret and schedule the jobs.
+**Newsletter sends for scheduled posts** and the **nightly DB backup** run on a
+Cloudflare **Cron Trigger** that ships with the Worker — `wrangler.jsonc` →
+`triggers.crons`, handled by `scheduled()` in `worker.ts`. Deploying (or the
+Deploy to Cloudflare button) sets it up; there's nothing to configure and no
+secret to create.
 
-The cron routes are guarded by a shared `CRON_SECRET` bearer token. To keep that
-token out of the job definition, store it in **Supabase Vault** and have the job
-read it back at runtime:
+- One expression, `*/15 * * * *`, drives both jobs. The free plan allows **5
+  cron triggers per account**, so each blog uses just one of them.
+- Every 15 minutes: `/api/cron/newsletter` sends posts whose future
+  `published_at` has just passed. It's a no-op unless **Admin → Settings →
+  auto-newsletter** is on, and idempotent (a post is never sent twice).
+- On the 03:00 UTC tick: `/api/cron/backup` writes JSONL snapshots of every
+  table — plus the Resend audience (when `RESEND_API_KEY` is set) and
+  `auth.users` — to `BACKUP_R2_BUCKET`. Storage buckets (post images, avatars,
+  brand mark) are NOT included — restore those from the buckets themselves. A
+  failed run surfaces through the error-alert email, and each run's
+  `manifest.json` is written last (a missing manifest = incomplete run).
+- Both calls happen in-process (the scheduled handler calls the app's own fetch
+  handler with a random per-isolate token), so they never go over the network
+  and don't need `CRON_SECRET`.
+- Runs show under the Worker's **Settings → Trigger Events** (cron history) and
+  in **Observability → Logs** as `[cron] …` lines. To test locally:
+  `npx wrangler dev --test-scheduled`, then open
+  `http://localhost:8787/__scheduled?cron=*/15+*+*+*+*`.
+- To turn the jobs off, delete the `triggers` block (or remove the trigger in
+  the dashboard).
 
-1. Set the secret on the Worker (the route validates against it):
-
-   ```bash
-   npx wrangler secret put CRON_SECRET     # a long random string, e.g. `openssl rand -base64 32`
-   ```
-
-2. Store the **same** value in Vault (SQL Editor):
-
-   ```sql
-   select vault.create_secret('<CRON_SECRET>', 'cron_secret');
-   ```
-
-3. Schedule the job, pulling the token from Vault so it's never written inline
-   (SQL Editor):
-
-   ```sql
-   select cron.schedule('auto-newsletter', '*/15 * * * *', $$
-     select net.http_post(
-       url     := 'https://your-domain.com/api/cron/newsletter',
-       headers := jsonb_build_object(
-         'Authorization',
-         'Bearer ' || (select decrypted_secret
-                       from vault.decrypted_secrets
-                       where name = 'cron_secret')
-       ),
-       body    := '{}'::jsonb
-     );
-   $$);
-   ```
-
-The nightly backup job reuses the same Vault secret. It writes JSONL snapshots of
-every table — plus the Resend audience (when `RESEND_API_KEY` is set) and
-`auth.users` — to the `BACKUP_R2_BUCKET` you created in the Cloudflare step (and
-returns `503` until that bucket is bound, so deploy that first). The route
-responds `202` immediately and runs the backup in the background (`waitUntil`),
-so pg_net's short request timeout can't cut a run short as data grows; a failed
-run surfaces through the error-alert email, and each run's `manifest.json` is
-written last (a missing manifest = incomplete run). Storage buckets (post
-images, avatars, brand mark) are NOT included — restore those from the buckets
-themselves. Schedule it:
+**Upgrading from the pg_cron setup?** The routes still accept the
+`CRON_SECRET` bearer, so the old jobs keep working, but with the Cron Trigger
+deployed they'd run twice (harmless for newsletters, a duplicate backup for
+backups). Remove them in the Supabase SQL Editor:
 
 ```sql
-select cron.schedule('db-backup', '0 3 * * *', $$
-  select net.http_post(
-    url     := 'https://your-domain.com/api/cron/backup',
-    headers := jsonb_build_object(
-      'Authorization',
-      'Bearer ' || (select decrypted_secret
-                    from vault.decrypted_secrets
-                    where name = 'cron_secret')
-    ),
-    body    := '{}'::jsonb
-  );
-$$);
+select cron.unschedule('auto-newsletter');
+select cron.unschedule('db-backup');
 ```
+
+`CRON_SECRET` is still used by the post-deploy revalidate script (see the
+deploy steps above), so keep it if you set it.
+
+### Data retention (pg_cron)
 
 Data retention runs entirely inside Postgres — no Worker route, no pg_net, no
 secret. `private.prune_data()` (migration `0006`) deletes analytics events older
 than 180 days, caps post revisions at the newest 30 per post, drops error-alert
 fingerprints not seen in 90 days, and clears newsletter confirmations expired
-more than 7 days ago. Schedule it daily at 03:30 — after the 03:00 backup, so
-each backup captures data before it's pruned:
+more than 7 days ago. `pg_cron` is already installed by the baseline migration;
+schedule it daily at 03:30 UTC — after the 03:00 backup, so each backup captures
+data before it's pruned (SQL Editor):
 
 ```sql
 select cron.schedule('prune-data', '30 3 * * *', $$
@@ -304,9 +283,6 @@ $$);
 The function returns per-table deleted-row counts, so `cron.job_run_details`
 shows what each run did. Retention values live in the function body — adjust
 with a follow-up migration if needed.
-
-Keep the Vault `cron_secret` and the Worker `CRON_SECRET` in sync (Vault feeds
-pg_cron; the Worker validates). Everything else works without any of this.
 
 ## Bot protection — Turnstile (optional)
 
