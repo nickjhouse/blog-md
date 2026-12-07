@@ -1,12 +1,12 @@
-// Template Cloudflare config. Copy to `wrangler.jsonc` and replace the
-// placeholders with your own resources, then deploy. The real wrangler.jsonc is
-// gitignored because it holds account-bound identifiers (worker name, bucket
-// names, the D1 database_id). None are secrets — API keys are set separately via
-// `wrangler secret put` / .dev.vars — but they're specific to your account.
+// Cloudflare config. Committed with DEFAULT resource names so the
+// "Deploy to Cloudflare" button can read it: the button creates the R2 buckets
+// and D1 database listed below in the deployer's account and writes the real
+// IDs back into their copy of the repo.
 //
-// Resources to create first (see README / notes):
-//   - 2 R2 buckets (backups + Next.js cache)
-//   - 1 D1 database (OpenNext tag cache) → paste its id below
+// Deploying by hand instead? Create the resources (see README → Cloudflare
+// deploy), then replace the names below and the D1 database_id with yours.
+// None of these values are secrets — API keys are set separately as Worker
+// secrets (`wrangler secret put` / the dashboard / .dev.vars locally).
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"main": ".open-next/worker.js",
@@ -62,28 +62,16 @@
 		}
 	],
 	// Durable Objects: none. Revalidations run through the in-memory queue
-	// (see open-next.config.ts) — the previous DO queue (NEXT_CACHE_DO_QUEUE /
-	// DOQueueHandler) blew through Workers-free DO limits under crawler
-	// traffic, and with memoryQueue configured the build no longer exports the
-	// class, so a leftover binding draws a wrangler warning. The migration
-	// history below creates then deletes the class: v2 is what actually
-	// removes it (and its stored data) from accounts that deployed the DO
-	// era; fresh installs just replay a harmless create+delete on first
-	// deploy. Keep both tags — migration history must not be rewritten.
-	"migrations": [
-		{
-			"tag": "v1",
-			"new_sqlite_classes": [
-				"DOQueueHandler"
-			]
-		},
-		{
-			"tag": "v2",
-			"deleted_classes": [
-				"DOQueueHandler"
-			]
-		}
-	],
+	// (see open-next.config.ts) — the earlier DO queue (DOQueueHandler) blew
+	// through Workers-free DO limits under crawler traffic.
+	//
+	// No "migrations" block on purpose: a fresh install never had a DO, and the
+	// old create-then-delete history (v1 new_sqlite_classes DOQueueHandler, v2
+	// deleted_classes DOQueueHandler) FAILS on a Worker that already exists
+	// before its first deploy — which is exactly what happens when secrets are
+	// set first (the Deploy button, or `wrangler secret put` before
+	// `npm run deploy`). If YOUR Worker was deployed back when it used the DO
+	// queue and never got the v2 delete, add those two tags back in your copy.
 	// D1 tag cache for OpenNext on-demand revalidation (revalidatePath/Tag).
 	// Binding name MUST be NEXT_TAG_CACHE_D1 — that's what d1NextTagCache looks
 	// up. Create the DB with `wrangler d1 create my-blog-tags` and paste the
@@ -93,7 +81,7 @@
 		{
 			"binding": "NEXT_TAG_CACHE_D1",
 			"database_name": "my-blog-tags",
-			"database_id": "<your-d1-database-id>"
+			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
 	]
 }

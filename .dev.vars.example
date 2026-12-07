@@ -1,0 +1,12 @@
+# Secrets the "Deploy to Cloudflare" button asks for. (For local development,
+# use .env.example → .env.local instead; it documents every optional setting.)
+#
+# All four come from you, not from Cloudflare:
+#  - The three SUPABASE_* values: your Supabase project → Project Settings →
+#    API Keys (publishable + secret) and Data API (project URL).
+#  - SETUP_PASSWORD: any long password you make up. You type it once at
+#    https://<your-site>/setup to prove you're the owner.
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx
+SUPABASE_SECRET_KEY=sb_secret_xxxxxxxx
+SETUP_PASSWORD=choose-a-long-random-password

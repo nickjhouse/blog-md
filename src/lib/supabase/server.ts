@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
+import { clientConfig, getSupabasePublishableKey } from "./env";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -18,10 +19,12 @@ type CookieToSet = { name: string; value: string; options: CookieOptions };
 export async function createClient(): Promise<SupabaseClient<Database>> {
   const cookieStore = await cookies();
 
+  const c = clientConfig(getSupabasePublishableKey());
   return createServerClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    c.url,
+    c.key,
     {
+      global: c.fetch ? { fetch: c.fetch } : undefined,
       cookies: {
         getAll() {
           return cookieStore.getAll();

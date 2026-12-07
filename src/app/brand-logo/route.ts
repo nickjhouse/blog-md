@@ -3,6 +3,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getSettings } from "@/lib/settings";
 import { BRAND_BUCKET } from "@/lib/brand";
 import { SITE_URL } from "@/lib/site.config";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     return Response.redirect(`${SITE_URL}/brand/icon.svg`, 302);
   }
 
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const base = getSupabaseUrl();
   const target = `${base}/storage/v1/object/public/${BRAND_BUCKET}/${settings.brand_icon_path}`;
   const upstream = await fetch(target).catch(() => null);
   if (!upstream || !upstream.ok) {

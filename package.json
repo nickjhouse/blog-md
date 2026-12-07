@@ -15,7 +15,8 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "postdeploy": "node scripts/post-deploy-revalidate.mjs",
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
-    "gen:icons": "node scripts/generate-social-icons.mjs"
+    "gen:icons": "node scripts/generate-social-icons.mjs",
+    "gen:migrations": "node scripts/gen-setup-migrations.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -56,5 +57,21 @@
     "workerd@1.20261201.1": true,
     "unrs-resolver@1.12.2": true,
     "fsevents@2.3.3": true
+  },
+  "cloudflare": {
+    "bindings": {
+      "SUPABASE_URL": {
+        "description": "Your Supabase project URL, like https://abcd1234.supabase.co. Supabase dashboard → Project Settings → Data API."
+      },
+      "SUPABASE_PUBLISHABLE_KEY": {
+        "description": "Supabase publishable key (starts with sb_publishable_). Supabase dashboard → Project Settings → API Keys."
+      },
+      "SUPABASE_SECRET_KEY": {
+        "description": "Supabase secret key (starts with sb_secret_). Supabase dashboard → Project Settings → API Keys. Stays on the server; never sent to browsers."
+      },
+      "SETUP_PASSWORD": {
+        "description": "Make up a long password. After deploying, open /setup on your new site and enter it to finish setup. /setup locks itself once you're done."
+      }
+    }
   }
 }

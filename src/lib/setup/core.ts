@@ -1,0 +1,179 @@
+// Pure helpers for the one-time /setup wizard (no I/O) — unit-tested in
+// src/lib/setup-core.test.ts.
+
+import { isValidUsername, USERNAME_HINT } from "@/lib/username";
+
+// ---- Supabase project ref ----------------------------------------------------
+
+/**
+ * The project ref from a Supabase project URL, e.g.
+ * https://abcdefghijklmnopqrst.supabase.co → "abcdefghijklmnopqrst".
+ * Null for anything else (custom domains can't be mapped to a ref).
+ */
+export function projectRefFromUrl(url: string): string | null {
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== "https:") return null;
+    const m = hostname.match(/^([a-z0-9]{20})\.supabase\.co$/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---- Migrations ----------------------------------------------------------------
+
+/** Bundled migrations not yet recorded as applied, in order. */
+export function pendingMigrations<T extends { name: string }>(
+  all: readonly T[],
+  appliedNames: Iterable<string>,
+): T[] {
+  const applied = new Set(appliedNames);
+  return all.filter((m) => !applied.has(m.name));
+}
+
+/**
+ * Supabase's migrations endpoint versions each migration with a
+ * SECONDS-resolution timestamp, so two applied within the same second collide
+ * on the history table's primary key. True when an error is that clash (the
+ * migration's own SQL was rolled back with it, so retrying is safe).
+ */
+export function isMigrationVersionClash(message: string): boolean {
+  return /schema_migrations/i.test(message) && /duplicate key|already exists|unique/i.test(message);
+}
+
+/** Gap between migration applies so each gets its own timestamp version. */
+export const MIGRATION_SPACING_MS = 1100;
+
+// ---- Auth redirect allow-list --------------------------------------------------
+
+/**
+ * Add `entry` to Supabase's comma-separated redirect allow-list (uri_allow_list)
+ * unless it's already there. Keeps every existing entry.
+ */
+export function mergeAllowList(existing: string | null | undefined, entry: string): string {
+  const items = (existing ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!items.includes(entry)) items.push(entry);
+  return items.join(",");
+}
+
+// ---- Setup password + unlock token --------------------------------------------
+
+const enc = new TextEncoder();
+
+async function sha256(s: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+}
+
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+/**
+ * Constant-time password check. Both sides are hashed first so the compare runs
+ * over fixed-size digests and leaks nothing (not even the length).
+ */
+export async function passwordMatches(given: string, expected: string): Promise<boolean> {
+  if (!expected) return false;
+  const [a, b] = await Promise.all([sha256(given), sha256(expected)]);
+  return equalBytes(a, b);
+}
+
+function toB64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function hmac(key: string, message: string): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(key),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(message)));
+}
+
+/** How long an unlocked /setup session lasts. */
+export const UNLOCK_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Signed "this browser entered the setup password" token: `<expiry>.<mac>`.
+ * Keyed on the setup password itself, so changing the password revokes it.
+ */
+export async function signUnlockToken(password: string, expiresAt: number): Promise<string> {
+  const exp = String(Math.floor(expiresAt));
+  return `${exp}.${toB64Url(await hmac(password, `blog-md-setup:${exp}`))}`;
+}
+
+export async function verifyUnlockToken(
+  password: string,
+  token: string | null | undefined,
+  now: number,
+): Promise<boolean> {
+  if (!password || !token) return false;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return false;
+  const exp = token.slice(0, dot);
+  if (!/^\d+$/.test(exp) || Number(exp) <= now) return false;
+  const expected = await signUnlockToken(password, Number(exp));
+  const [a, b] = await Promise.all([sha256(token), sha256(expected)]);
+  return equalBytes(a, b);
+}
+
+// ---- Final step input -----------------------------------------------------------
+
+export type FinishInput = {
+  email: string;
+  password: string;
+  username: string;
+  siteName: string;
+  siteDescription: string;
+  contactEmail: string;
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const MIN_ADMIN_PASSWORD = 10;
+
+function str(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+export function validateFinishInput(
+  body: unknown,
+): { ok: true; value: FinishInput } | { ok: false; error: string } {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const value: FinishInput = {
+    email: str(b.email).toLowerCase(),
+    // Passwords are not trimmed — spaces may be intentional.
+    password: typeof b.password === "string" ? b.password : "",
+    username: str(b.username),
+    siteName: str(b.siteName),
+    siteDescription: str(b.siteDescription),
+    contactEmail: str(b.contactEmail).toLowerCase(),
+  };
+  if (!EMAIL_RE.test(value.email) || value.email.length > 254)
+    return { ok: false, error: "Enter a valid email address." };
+  if (value.password.length < MIN_ADMIN_PASSWORD || value.password.length > 128)
+    return {
+      ok: false,
+      error: `Use a password of at least ${MIN_ADMIN_PASSWORD} characters.`,
+    };
+  if (!isValidUsername(value.username))
+    return { ok: false, error: `Username: ${USERNAME_HINT}` };
+  if (!value.siteName || value.siteName.length > 80)
+    return { ok: false, error: "Give your blog a name (up to 80 characters)." };
+  if (value.siteDescription.length > 300)
+    return { ok: false, error: "Keep the tagline under 300 characters." };
+  if (value.contactEmail && !EMAIL_RE.test(value.contactEmail))
+    return { ok: false, error: "The contact email doesn't look right." };
+  return { ok: true, value };
+}

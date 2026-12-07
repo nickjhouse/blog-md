@@ -1,4 +1,5 @@
 import { MEDIA_BUCKET } from "@/lib/media-url";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export async function GET(
     }
   }
 
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const base = getSupabaseUrl();
   const target = `${base}/storage/v1/object/public/${MEDIA_BUCKET}/${key}`;
   const upstream = await fetch(target, {
     // Also let Cloudflare edge-cache the Supabase subrequest.

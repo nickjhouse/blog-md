@@ -1,5 +1,6 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
+import { clientConfig } from "./env";
 
 // ADMIN client using the SECRET key (sb_secret_...). Bypasses Row Level
 // Security entirely.
@@ -13,14 +14,12 @@ export function createAdminClient() {
     throw new Error("SUPABASE_SECRET_KEY is not set");
   }
 
-  return createSupabaseClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    secretKey,
-    {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
+  const c = clientConfig(secretKey);
+  return createSupabaseClient<Database>(c.url, c.key, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
     },
-  );
+    global: c.fetch ? { fetch: c.fetch } : undefined,
+  });
 }

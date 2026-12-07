@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MEDIA_BUCKET, pathFromUrl } from "@/lib/media-url";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 // Server-side Media Library helpers. The bucket is the source of truth for what
 // exists; the `media` table adds metadata (alt, uploader, dimensions). Usage is
@@ -21,7 +22,7 @@ export type MediaItem = {
 };
 
 function publicUrl(path: string): string {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const base = getSupabaseUrl();
   return `${base}/storage/v1/object/public/${MEDIA_BUCKET}/${path}`;
 }
 

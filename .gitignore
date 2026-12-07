@@ -30,6 +30,9 @@ yarn-error.log*
 .env.local
 .dev.vars
 
+# per-install branding overrides (see src/lib/site.config.local.example.ts)
+/src/lib/site.config.local.ts
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
@@ -42,6 +45,3 @@ notes/
 supabase/.temp/
 supabase/.branches/
 
-# real Cloudflare config (account-bound IDs). Commit wrangler.jsonc.example
-# instead; forkers copy it to wrangler.jsonc and fill in their own resources.
-/wrangler.jsonc

@@ -722,6 +722,7 @@ export type Database = {
           notify_on_comment: boolean
           rate_limit_seconds: number
           require_comment_approval: boolean
+          setup_completed_at: string | null
           site_description: string | null
           site_locale: string | null
           site_name: string | null
@@ -747,6 +748,7 @@ export type Database = {
           notify_on_comment?: boolean
           rate_limit_seconds?: number
           require_comment_approval?: boolean
+          setup_completed_at?: string | null
           site_description?: string | null
           site_locale?: string | null
           site_name?: string | null
@@ -772,6 +774,7 @@ export type Database = {
           notify_on_comment?: boolean
           rate_limit_seconds?: number
           require_comment_approval?: boolean
+          setup_completed_at?: string | null
           site_description?: string | null
           site_locale?: string | null
           site_name?: string | null
