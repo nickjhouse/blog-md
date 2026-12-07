@@ -36,6 +36,39 @@ signed-in non-blocked users comment, and the Supabase **secret key**
 - A [Supabase](https://supabase.com) project (free tier works)
 - A [Cloudflare](https://cloudflare.com) account for deployment (free tier works; not needed for local dev)
 
+## One-click install (Deploy to Cloudflare)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/nickjhouse/blog-md)
+
+The fastest way to get your own blog. You need a free
+[Supabase](https://supabase.com) account and a free
+[Cloudflare](https://cloudflare.com) account. Your blog runs on **your own**
+Supabase project and Cloudflare account; nothing is shared with anyone else's.
+
+1. **Create a Supabase project** (free tier is fine). From **Project Settings**,
+   keep three values handy: the **Project URL** (Data API), the **publishable
+   key** and the **secret key** (API Keys).
+2. **Click the Deploy to Cloudflare button** above. Cloudflare copies this repo
+   into your GitHub account, creates the storage the blog needs (two R2 buckets
+   and a D1 database), and asks for four secrets: the three Supabase values,
+   plus a `SETUP_PASSWORD` you make up.
+3. When the deploy finishes, **open `https://<your-site>/setup`**, enter your
+   setup password, and follow the three steps:
+   1. It checks your Supabase keys.
+   2. It builds the database. Paste a Supabase
+      [access token](https://supabase.com/dashboard/account/tokens) when asked;
+      it's used once and never saved (delete it afterwards if you like). This
+      also points Supabase's sign-in emails at your site.
+   3. You create your admin account and name your blog.
+
+   Then `/setup` locks itself for good (it's a 404 from then on) and you land in
+   `/admin`, signed in.
+
+Still manual, all optional: Google sign-in (see **Supabase setup** step 4),
+email via Resend, Turnstile, Sentry, scheduled jobs, and a custom domain. If you
+add a domain, also add a Worker variable `SITE_URL` with that address so
+feeds, sitemap, and share cards use it.
+
 ## Quick start (local)
 
 ```bash
@@ -44,10 +77,18 @@ cp .env.example .env.local    # fill in your Supabase URL + keys
 npm run dev                   # http://localhost:3000
 ```
 
+On a fresh Supabase project, set `SETUP_PASSWORD` in `.env.local` and open
+http://localhost:3000/setup to build the database and create your admin — or
+follow the manual steps below.
+
 The app boots before Supabase is fully configured — auth and data calls no-op
 until the env vars are set.
 
 ## Supabase setup
+
+> **Using `/setup`?** It does steps 3 and 5 below for you (and points the auth
+> Site URL at your site). Follow this section only for a manual install, or to
+> enable Google sign-in (step 4).
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. **Project Settings → API**: copy the Project URL, the **publishable key**
@@ -82,6 +123,12 @@ until the env vars are set.
 > if you later **change** the schema (add a table/column/enum):
 > `npx supabase gen types typescript --linked > src/lib/supabase/types.ts`, then
 > commit the result. The build never runs this for you.
+
+> **Adding a migration.** Put the new `NNNN_name.sql` file in
+> `supabase/migrations/`, then run `npm run gen:migrations` and commit the
+> regenerated `src/lib/setup/migrations.generated.ts` — that's the copy the
+> `/setup` page applies (a Worker has no filesystem). `npm test` fails if you
+> forget.
 
 > **`ensure_rls` / RLS auto-enable.** The baseline installs an `ensure_rls` event
 > trigger (its function `rls_auto_enable` lives in `private`) that auto-enables
@@ -119,12 +166,8 @@ surfacing for the first time in the Cloudflare build.
    wrangler d1 create my-blog-tags        # copy the printed database_id
    ```
 
-2. Copy the config template and fill in your resource names + the D1
-   `database_id`:
-
-   ```bash
-   cp wrangler.jsonc.example wrangler.jsonc
-   ```
+2. Edit the committed `wrangler.jsonc`: put in your resource names and the D1
+   `database_id` (it ships with placeholder defaults for the Deploy button).
 
 3. Provide the env vars in the Cloudflare dashboard (**Worker → Settings →
    Variables**). Keep `SUPABASE_SECRET_KEY` and anything `*_SECRET` as
@@ -284,8 +327,20 @@ The secret lives in **two different places** depending on which form it protects
 
 All variables are documented inline in [`.env.example`](./.env.example).
 
-**Required:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-`SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `NEXT_PUBLIC_SITE_URL`.
+**Required:** the Supabase project URL and publishable key, `SUPABASE_SECRET_KEY`,
+and the site URL. Each public value can be given either way:
+
+| Value | Build-time name (inlined) | Runtime name (Worker secret/var, no rebuild) |
+| --- | --- | --- |
+| Supabase project URL | `NEXT_PUBLIC_SUPABASE_URL` | `SUPABASE_URL` |
+| Supabase publishable key | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `SUPABASE_PUBLISHABLE_KEY` |
+| Site URL | `NEXT_PUBLIC_SITE_URL` | `SITE_URL` |
+
+Runtime names win when both are set. When the build didn't have the Supabase
+values, the browser loads them from `/runtime-config.js` (public values only).
+
+**For `/setup`:** `SETUP_PASSWORD` (any long password you make up). Only used
+until setup finishes. `ADMIN_EMAIL` is only used by the manual seed path.
 
 **Optional** (each feature stays inert until configured): Resend (`RESEND_*`,
 `NOTIFY_*`), Turnstile (`*TURNSTILE*`), Sentry (`NEXT_PUBLIC_SENTRY_LOADER_URL`),
@@ -293,8 +348,13 @@ Cloudflare Analytics (`NEXT_PUBLIC_CF_ANALYTICS_TOKEN`), and cron (`CRON_SECRET`
 
 ## Customization
 
-- **Name / tagline / contact** — `src/lib/site.config.ts`, or override at runtime
-  in **Settings → Identity**.
+- **Name / tagline / contact** — set at runtime in **Settings → Identity** (the
+  `/setup` wizard fills these in). To change the code-level defaults without
+  editing a tracked file, copy `src/lib/site.config.local.example.ts` to
+  `src/lib/site.config.local.ts` (gitignored) and override what you need; then
+  pulling upstream updates never conflicts with your branding. (A gitignored
+  file isn't in a build Cloudflare runs from GitHub, so for git-connected
+  deploys use Settings → Identity.)
 - **Brand icon / favicon** — replace `public/brand/icon.svg` and bump the `?v=`
   in `BRAND_ICON` (`src/lib/site.config.ts`). Admins can also upload one in
   **Settings → Brand**.

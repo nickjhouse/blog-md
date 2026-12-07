@@ -24,6 +24,10 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@site-config-local": [
+        "./src/lib/site.config.local.ts",
+        "./src/lib/site-config-local-default.ts"
       ]
     },
     "target": "ES2017"

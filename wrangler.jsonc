@@ -1,12 +1,12 @@
-// Template Cloudflare config. Copy to `wrangler.jsonc` and replace the
-// placeholders with your own resources, then deploy. The real wrangler.jsonc is
-// gitignored because it holds account-bound identifiers (worker name, bucket
-// names, the D1 database_id). None are secrets — API keys are set separately via
-// `wrangler secret put` / .dev.vars — but they're specific to your account.
+// Cloudflare config. Committed with DEFAULT resource names so the
+// "Deploy to Cloudflare" button can read it: the button creates the R2 buckets
+// and D1 database listed below in the deployer's account and writes the real
+// IDs back into their copy of the repo.
 //
-// Resources to create first (see README / notes):
-//   - 2 R2 buckets (backups + Next.js cache)
-//   - 1 D1 database (OpenNext tag cache) → paste its id below
+// Deploying by hand instead? Create the resources (see README → Cloudflare
+// deploy), then replace the names below and the D1 database_id with yours.
+// None of these values are secrets — API keys are set separately as Worker
+// secrets (`wrangler secret put` / the dashboard / .dev.vars locally).
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"main": ".open-next/worker.js",
@@ -93,7 +93,7 @@
 		{
 			"binding": "NEXT_TAG_CACHE_D1",
 			"database_name": "my-blog-tags",
-			"database_id": "<your-d1-database-id>"
+			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
 	]
 }

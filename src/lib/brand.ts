@@ -1,5 +1,6 @@
 import { BRAND_ICON, SITE_URL } from "@/lib/site.config";
 import type { SiteSettings } from "@/lib/settings";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 // Storage bucket holding an admin-uploaded brand mark (favicon + nav logo).
 export const BRAND_BUCKET = "brand";
@@ -11,7 +12,7 @@ export const BRAND_BUCKET = "brand";
 // renders exactly today's icon.
 export function resolveBrandIcon(settings: SiteSettings): string {
   if (settings.brand_icon_path) {
-    const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const base = getSupabaseUrl();
     if (base) {
       const path = settings.brand_icon_path.replace(/^\/+/, "");
       return `${base}/storage/v1/object/public/${BRAND_BUCKET}/${path}?v=${settings.brand_icon_version}`;

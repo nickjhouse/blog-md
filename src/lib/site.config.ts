@@ -2,22 +2,49 @@
 // SITE CONFIG — single source of truth for the site's identity.
 // Rebranding the blog (name, tagline, contact, base URL) is a one-file edit.
 // Theme COLORS live in src/app/globals.css (the :root / .dark CSS variables).
+//
+// Don't want to edit this file in your fork? Copy
+// src/lib/site.config.local.example.ts to src/lib/site.config.local.ts
+// (gitignored) and override any of the values below there instead — pulling
+// upstream updates then never conflicts with your branding. The build picks the
+// local file up automatically when it exists (tsconfig "paths" fallback).
+// Everything here except `url` can also be changed at runtime in
+// Admin → Settings → Identity, which wins over both files.
 // ============================================================================
 
-export const siteConfig = {
+import localOverrides from "@site-config-local";
+
+/** Values a site.config.local.ts may override. */
+export type SiteConfigOverrides = Partial<{
+  name: string;
+  description: string;
+  locale: string;
+  contactEmail: string;
+}>;
+
+const defaults = {
   // Shown in the nav, footer, page titles, OG cards, RSS, etc.
   // (Admin-overridable at runtime via Settings → Identity.)
   name: "My Blog",
   // Default meta description + tagline.
   description: "A personal blog about… things.",
   // Public base URL — used for canonical links, Open Graph, sitemap, and the
-  // RSS feed. Set per-environment via NEXT_PUBLIC_SITE_URL.
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  // RSS feed. Set per-environment via SITE_URL (a Worker runtime variable —
+  // no rebuild needed) or, as before, NEXT_PUBLIC_SITE_URL at build time.
+  url:
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "http://localhost:3000",
   // BCP-47 language tag for <html lang> and the RSS <language>.
   locale: "en",
   // Contact address shown on the privacy policy page.
   contactEmail: "contact@example.com",
-} as const;
+};
+
+export const siteConfig: Readonly<typeof defaults> = {
+  ...defaults,
+  ...localOverrides,
+};
 
 // ---- Derived helpers (don't edit; change the values above) ----
 

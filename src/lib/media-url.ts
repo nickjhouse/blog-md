@@ -1,4 +1,5 @@
 import { SITE_URL } from "@/lib/site.config";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 // Pure, dependency-light URL helpers — safe to import from client or server.
 // Images are stored as public Supabase Storage URLs; at render time we rewrite
@@ -9,11 +10,15 @@ export const MEDIA_BUCKET = "post-images";
 
 // Absolute prefix of a public object URL in the bucket, e.g.
 // https://<ref>.supabase.co/storage/v1/object/public/post-images/
-const PREFIX = `${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""}/storage/v1/object/public/${MEDIA_BUCKET}/`;
+// Computed lazily: in the browser the URL may come from /runtime-config.js.
+function bucketPrefix(): string {
+  return `${getSupabaseUrl()}/storage/v1/object/public/${MEDIA_BUCKET}/`;
+}
 
 // The path portion (object key) of a bucket URL, or null if it isn't one.
 export function pathFromUrl(url: string | null | undefined): string | null {
   if (!url) return null;
+  const PREFIX = bucketPrefix();
   return url.startsWith(PREFIX) ? url.slice(PREFIX.length) : null;
 }
 
@@ -24,6 +29,7 @@ export function mediaUrl(
   opts?: { absolute?: boolean },
 ): string {
   if (!src) return "";
+  const PREFIX = bucketPrefix();
   const path = src.startsWith(PREFIX)
     ? src.slice(PREFIX.length)
     : src.includes("://")
@@ -37,13 +43,14 @@ export function mediaUrl(
 // Rewrite every in-bucket image URL inside an HTML string to /media/<path>.
 export function rewriteMediaHtml(html: string): string {
   if (!html) return html;
-  return html.split(PREFIX).join("/media/");
+  return html.split(bucketPrefix()).join("/media/");
 }
 
 // Every in-bucket object path referenced anywhere in a string (markdown or
 // HTML). Used at save time to look up stored image dimensions. Pure.
 export function bucketPathsIn(text: string): string[] {
   if (!text) return [];
+  const PREFIX = bucketPrefix();
   const out: string[] = [];
   let i = 0;
   while ((i = text.indexOf(PREFIX, i)) !== -1) {

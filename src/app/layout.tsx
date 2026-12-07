@@ -16,6 +16,7 @@ import { getSiteIdentity } from "@/lib/identity";
 import { getFooterPages } from "@/lib/pages";
 import { resolveThemeStyles } from "@/lib/theme";
 import { ThemeManager } from "@/components/ThemeManager";
+import { SUPABASE_CONFIG_INLINED } from "@/lib/supabase/env";
 
 const serif = Source_Serif_4({
   subsets: ["latin"],
@@ -130,6 +131,15 @@ export default async function RootLayout({
         className={`${serif.variable} min-h-screen antialiased`}
         suppressHydrationWarning
       >
+        {/* Public Supabase config for installs whose build didn't inline the
+            NEXT_PUBLIC_* values (Deploy to Cloudflare sets them at runtime).
+            Blocking on purpose: it must run before any app code creates a
+            Supabase client. Omitted entirely when the build had the values.
+            See src/lib/supabase/env.ts. */}
+        {SUPABASE_CONFIG_INLINED ? null : (
+          // eslint-disable-next-line @next/next/no-sync-scripts
+          <script src="/runtime-config.js" />
+        )}
         {/* Pre-paint theme bootstrap. Rendered as the FIRST <body> child rather
             than in a hand-written <head>, because Next builds the not-found
             page's <head> from metadata only and drops layout <head> children
