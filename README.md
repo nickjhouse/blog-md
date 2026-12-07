@@ -191,6 +191,11 @@ surfacing for the first time in the Cloudflare build.
    hook is skipped (missing config), pages self-heal via ISR within ~30 minutes
    each, or instantly after saving anything in Admin → Settings.
 
+Size note: the Workers **free plan caps a Worker at 3 MB compressed**, and
+blog-md currently builds to about **2.8 MB**. Wrangler prints the size on every
+deploy; keep an eye on it before adding large dependencies (the paid plan's cap
+is 10 MB).
+
 Quota note: `next/image` optimization runs through the Workers **Images**
 binding — the free plan includes **5,000 unique transformations per month**
 (each image × each rendered width counts once; transformed variants are then

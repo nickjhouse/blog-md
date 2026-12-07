@@ -62,28 +62,16 @@
 		}
 	],
 	// Durable Objects: none. Revalidations run through the in-memory queue
-	// (see open-next.config.ts) — the previous DO queue (NEXT_CACHE_DO_QUEUE /
-	// DOQueueHandler) blew through Workers-free DO limits under crawler
-	// traffic, and with memoryQueue configured the build no longer exports the
-	// class, so a leftover binding draws a wrangler warning. The migration
-	// history below creates then deletes the class: v2 is what actually
-	// removes it (and its stored data) from accounts that deployed the DO
-	// era; fresh installs just replay a harmless create+delete on first
-	// deploy. Keep both tags — migration history must not be rewritten.
-	"migrations": [
-		{
-			"tag": "v1",
-			"new_sqlite_classes": [
-				"DOQueueHandler"
-			]
-		},
-		{
-			"tag": "v2",
-			"deleted_classes": [
-				"DOQueueHandler"
-			]
-		}
-	],
+	// (see open-next.config.ts) — the earlier DO queue (DOQueueHandler) blew
+	// through Workers-free DO limits under crawler traffic.
+	//
+	// No "migrations" block on purpose: a fresh install never had a DO, and the
+	// old create-then-delete history (v1 new_sqlite_classes DOQueueHandler, v2
+	// deleted_classes DOQueueHandler) FAILS on a Worker that already exists
+	// before its first deploy — which is exactly what happens when secrets are
+	// set first (the Deploy button, or `wrangler secret put` before
+	// `npm run deploy`). If YOUR Worker was deployed back when it used the DO
+	// queue and never got the v2 delete, add those two tags back in your copy.
 	// D1 tag cache for OpenNext on-demand revalidation (revalidatePath/Tag).
 	// Binding name MUST be NEXT_TAG_CACHE_D1 — that's what d1NextTagCache looks
 	// up. Create the DB with `wrangler d1 create my-blog-tags` and paste the
