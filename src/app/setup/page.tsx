@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { SetupWizard } from "@/components/SetupWizard";
 import { siteConfig } from "@/lib/site.config";
 import { checkPublishableKey, getSetupStatus, isUnlocked } from "@/lib/setup/status";
+import { projectRefFromUrl } from "@/lib/setup/core";
+import { getSupabaseUrl } from "@/lib/supabase/env";
 
 export const metadata: Metadata = {
   title: "Set up your blog",
@@ -71,6 +73,7 @@ export default async function SetupPage() {
       publishableKeyOk={unlocked ? await checkPublishableKey() : null}
       origin={origin}
       configuredSiteUrl={siteConfig.url}
+      projectRef={projectRefFromUrl(getSupabaseUrl())}
     />
   );
 }

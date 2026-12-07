@@ -56,9 +56,12 @@ Supabase project and Cloudflare account; nothing is shared with anyone else's.
    setup password, and follow the three steps:
    1. It checks your Supabase keys.
    2. It builds the database. Paste a Supabase
-      [access token](https://supabase.com/dashboard/account/tokens) when asked;
-      it's used once and never saved (delete it afterwards if you like). This
-      also points Supabase's sign-in emails at your site.
+      [access token](https://supabase.com/dashboard/account/tokens) when asked:
+      resource access **Project** (just this blog's project), with **Read and
+      write** on **Project settings**, **Database**, **Migrations**, and
+      **Auth config**, and *No access* for everything else. It's used once and
+      never saved (delete it afterwards if you like). This also points
+      Supabase's sign-in emails at your site.
    3. You create your admin account and name your blog.
 
    Then `/setup` locks itself for good (it's a 404 from then on) and you land in

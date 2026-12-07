@@ -11,6 +11,7 @@ type Props = {
   publishableKeyOk: boolean | null;
   origin: string;
   configuredSiteUrl: string;
+  projectRef: string | null;
 };
 
 const inputClass =
@@ -114,7 +115,7 @@ function StepCard({
   );
 }
 
-function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl }: Props) {
+function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl, projectRef }: Props) {
   const [dbReady, setDbReady] = useState(schema === "ready");
   const connectionOk = publishableKeyOk !== false;
   const siteUrlMismatch =
@@ -144,7 +145,11 @@ function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl }: Props) {
           {dbReady ? (
             <p className="text-sm">Your database is ready.</p>
           ) : (
-            <DatabaseStep disabled={!connectionOk} onDone={() => setDbReady(true)} />
+            <DatabaseStep
+              disabled={!connectionOk}
+              projectRef={projectRef}
+              onDone={() => setDbReady(true)}
+            />
           )}
         </StepCard>
 
@@ -170,7 +175,27 @@ function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl }: Props) {
   );
 }
 
-function DatabaseStep({ disabled, onDone }: { disabled: boolean; onDone: () => void }) {
+// Minimum permissions for a scoped Supabase access token, as named in the
+// dashboard's "Generate token" form. Keep in sync with the Management API
+// calls in src/app/api/setup/database/route.ts (project lookup, migration
+// history + apply, a schema check query, auth config read + update — which
+// also needs Project settings write).
+const TOKEN_PERMISSIONS: { group: string; name: string }[] = [
+  { group: "Project", name: "Project settings" },
+  { group: "Database", name: "Database" },
+  { group: "Database", name: "Migrations" },
+  { group: "Application services", name: "Auth config" },
+];
+
+function DatabaseStep({
+  disabled,
+  projectRef,
+  onDone,
+}: {
+  disabled: boolean;
+  projectRef: string | null;
+  onDone: () => void;
+}) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +223,7 @@ function DatabaseStep({ disabled, onDone }: { disabled: boolean; onDone: () => v
         emails (password resets, confirmations) at this site. It needs a
         Supabase access token, used once and never saved.
       </p>
-      <ol className="list-decimal space-y-1 pl-6 text-sm">
+      <ol className="list-decimal space-y-2 pl-6 text-sm">
         <li>
           Open{" "}
           <a
@@ -211,8 +236,38 @@ function DatabaseStep({ disabled, onDone }: { disabled: boolean; onDone: () => v
           </a>{" "}
           and click <strong>Generate new token</strong>.
         </li>
-        <li>Name it anything (e.g. &quot;blog setup&quot;), copy it, and paste it below.</li>
-        <li>After setup finishes, you can delete the token on that same page.</li>
+        <li>
+          <strong>Name:</strong> anything, e.g. &quot;blog setup&quot;.{" "}
+          <strong>Expires in:</strong> the shortest option is fine; you only
+          need it for the next few minutes.
+        </li>
+        <li>
+          <strong>Resource access:</strong> choose <strong>Project</strong>,
+          pick your organization, then this blog&apos;s project
+          {projectRef ? (
+            <>
+              {" "}
+              (its ID is <code>{projectRef}</code>)
+            </>
+          ) : null}
+          .
+        </li>
+        <li>
+          <strong>Permissions:</strong> leave everything at <em>No access</em>{" "}
+          except these four, which need <strong>Read and write</strong>:
+          <ul className="mt-1 list-disc space-y-0.5 pl-6">
+            {TOKEN_PERMISSIONS.map((p) => (
+              <li key={p.name}>
+                <strong>{p.name}</strong>{" "}
+                <span className={muted}>(under {p.group})</span>
+              </li>
+            ))}
+          </ul>
+        </li>
+        <li>
+          Click <strong>Review access</strong>, create the token, copy it, and
+          paste it below. You can delete it on that same page once setup is done.
+        </li>
       </ol>
       <label className="block text-sm">
         Supabase access token

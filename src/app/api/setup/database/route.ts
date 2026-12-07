@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     await getProject(token, ref);
   } catch (e) {
     if (e instanceof ManagementApiError && (e.status === 401 || e.status === 403))
-      return jsonError("Supabase didn't accept that access token. Create a new one and try again.", 400);
+      return jsonError(`Supabase didn't accept that access token. ${PERMISSIONS_HINT}`, 400);
     if (e instanceof ManagementApiError && e.status === 404)
       return jsonError(
         "That access token can't see this blog's Supabase project. Make sure you're signed in to the account that owns it.",
@@ -99,8 +99,18 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, applied, siteUrl });
 }
 
+// The scoped-token permissions /setup needs (also listed in SetupWizard).
+const PERMISSIONS_HINT =
+  "The token needs Read and write on: Project settings, Database, Migrations, and Auth config. Create a new token with those and try again.";
+
 function managementFailure(e: unknown, step: string, applied: string[] = []) {
   console.error(`[setup] failed while ${step}:`, e);
+  if (e instanceof ManagementApiError && (e.status === 401 || e.status === 403)) {
+    return NextResponse.json(
+      { error: `Supabase refused that while ${step}. ${PERMISSIONS_HINT}`, applied },
+      { status: 400 },
+    );
+  }
   const detail = e instanceof Error ? e.message : String(e);
   return NextResponse.json(
     {
