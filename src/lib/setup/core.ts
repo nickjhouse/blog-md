@@ -75,6 +75,39 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+// ---- Deploy-time settings sanity ---------------------------------------------
+
+// Every placeholder .dev.vars.example has shipped. The "Deploy to Cloudflare"
+// button pre-fills its secret fields from that file, so a deployer who clicks
+// straight through ends up with these values; for SETUP_PASSWORD that would be
+// a password anyone can read on GitHub. Keep old values here when the file's
+// placeholders change.
+const PLACEHOLDER_SETUP_PASSWORDS = new Set([
+  "choose-a-long-random-password",
+  "replace-me-with-your-own-long-password",
+]);
+
+/** Shortest SETUP_PASSWORD /setup accepts. */
+export const MIN_SETUP_PASSWORD = 12;
+
+/**
+ * Why this SETUP_PASSWORD can't be used, or null if it's fine. An empty value
+ * is reported as missing elsewhere, so it isn't a "problem" here.
+ */
+export function setupPasswordProblem(password: string): string | null {
+  if (!password) return null;
+  if (PLACEHOLDER_SETUP_PASSWORDS.has(password.trim().toLowerCase()))
+    return "SETUP_PASSWORD is still the example value from the deploy form. Anyone could guess it, so replace it with a long password of your own.";
+  if (password.length < MIN_SETUP_PASSWORD)
+    return `SETUP_PASSWORD is too short. Use at least ${MIN_SETUP_PASSWORD} characters.`;
+  return null;
+}
+
+/** True for a value still holding a .dev.vars.example placeholder (treated as missing). */
+export function isPlaceholderSetting(value: string): boolean {
+  return /your-project-ref|^sb_(publishable|secret)_x+$/i.test(value.trim());
+}
+
 /**
  * Constant-time password check. Both sides are hashed first so the compare runs
  * over fixed-size digests and leaks nothing (not even the length).

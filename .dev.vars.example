@@ -6,7 +6,10 @@
 #    API Keys (publishable + secret) and Data API (project URL).
 #  - SETUP_PASSWORD: any long password you make up. You type it once at
 #    https://<your-site>/setup to prove you're the owner.
+#
+# The deploy form pre-fills these placeholders: replace every one. /setup
+# refuses to start while any of them is still a placeholder.
 SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx
 SUPABASE_SECRET_KEY=sb_secret_xxxxxxxx
-SETUP_PASSWORD=choose-a-long-random-password
+SETUP_PASSWORD=replace-me-with-your-own-long-password

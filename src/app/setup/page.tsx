@@ -24,22 +24,32 @@ export default async function SetupPage() {
     return (
       <section className="max-w-xl">
         <h1 className="text-2xl font-bold">Set up your blog</h1>
-        <p className="mt-3 text-sm">
-          A few settings are missing from this site&apos;s Cloudflare Worker, so
-          setup can&apos;t start yet:
-        </p>
-        <ul className="mt-3 list-disc space-y-1 pl-6 font-mono text-sm">
-          {status.missing.map((m) => (
-            <li key={m}>{m}</li>
-          ))}
-        </ul>
+        {status.missing.length > 0 && (
+          <>
+            <p className="mt-3 text-sm">
+              A few settings are missing from this site&apos;s Cloudflare Worker, so
+              setup can&apos;t start yet:
+            </p>
+            <ul className="mt-3 list-disc space-y-1 pl-6 font-mono text-sm">
+              {status.missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {status.problems.map((p) => (
+          <p key={p} role="alert" className="mt-3 text-sm text-(--danger)">
+            {p}
+          </p>
+        ))}
         <p className="mt-4 text-sm text-black/60 dark:text-white/60">
           Add them in the Cloudflare dashboard under{" "}
           <strong>Workers &amp; Pages → your blog → Settings → Variables and Secrets</strong>{" "}
           (as type <em>Secret</em>), then reload this page. The Supabase values are
           in your Supabase project under <strong>Project Settings → API Keys</strong>{" "}
           and <strong>Data API</strong>. <code>SETUP_PASSWORD</code> is any long
-          password you make up; you&apos;ll type it on the next screen.
+          password you make up (at least 12 characters, not the example value);
+          you&apos;ll type it on the next screen.
         </p>
       </section>
     );

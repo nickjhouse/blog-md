@@ -51,7 +51,9 @@ Supabase project and Cloudflare account; nothing is shared with anyone else's.
 2. **Click the Deploy to Cloudflare button** above. Cloudflare copies this repo
    into your GitHub account, creates the storage the blog needs (two R2 buckets
    and a D1 database), and asks for four secrets: the three Supabase values,
-   plus a `SETUP_PASSWORD` you make up.
+   plus a `SETUP_PASSWORD` you make up. The form comes pre-filled with
+   placeholders: **replace all four**. `/setup` won't start while any is still
+   a placeholder, or while `SETUP_PASSWORD` is under 12 characters.
 3. When the deploy finishes, **open `https://<your-site>/setup`**, enter your
    setup password, and follow the three steps:
    1. It checks your Supabase keys.
@@ -347,7 +349,8 @@ and the site URL. Each public value can be given either way:
 Runtime names win when both are set. When the build didn't have the Supabase
 values, the browser loads them from `/runtime-config.js` (public values only).
 
-**For `/setup`:** `SETUP_PASSWORD` (any long password you make up). Only used
+**For `/setup`:** `SETUP_PASSWORD` (any password you make up, 12+ characters,
+not the `.dev.vars.example` placeholder). Only used
 until setup finishes. `ADMIN_EMAIL` is only used by the manual seed path.
 
 **Optional** (each feature stays inert until configured): Resend (`RESEND_*`,
