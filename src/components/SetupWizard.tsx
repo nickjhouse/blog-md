@@ -12,6 +12,9 @@ type Props = {
   origin: string;
   configuredSiteUrl: string;
   projectRef: string | null;
+  connectAvailable: boolean;
+  supabaseConnected: boolean;
+  connectError: string | null;
 };
 
 const inputClass =
@@ -115,7 +118,16 @@ function StepCard({
   );
 }
 
-function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl, projectRef }: Props) {
+function Steps({
+  schema,
+  publishableKeyOk,
+  origin,
+  configuredSiteUrl,
+  projectRef,
+  connectAvailable,
+  supabaseConnected,
+  connectError,
+}: Props) {
   const [dbReady, setDbReady] = useState(schema === "ready");
   const connectionOk = publishableKeyOk !== false;
   const siteUrlMismatch =
@@ -148,6 +160,9 @@ function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl, projectRef
             <DatabaseStep
               disabled={!connectionOk}
               projectRef={projectRef}
+              connectAvailable={connectAvailable}
+              connected={supabaseConnected}
+              connectError={connectError}
               onDone={() => setDbReady(true)}
             />
           )}
@@ -200,10 +215,16 @@ const TOKEN_PERMISSIONS: { group: string; name: string }[] = [
 function DatabaseStep({
   disabled,
   projectRef,
+  connectAvailable,
+  connected,
+  connectError,
   onDone,
 }: {
   disabled: boolean;
   projectRef: string | null;
+  connectAvailable: boolean;
+  connected: boolean;
+  connectError: string | null;
   onDone: () => void;
 }) {
   const [token, setToken] = useState("");
@@ -216,8 +237,9 @@ function DatabaseStep({
 
   // Drives the database route one step at a time (plan → each migration →
   // sign-in settings) so the owner sees progress instead of a long spinner.
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // With an empty `pasted`, the server uses the "Connect with Supabase" token
+  // it holds in a cookie.
+  async function run(pasted: string) {
     setBusy(true);
     setError(null);
     setProgress([]);
@@ -227,8 +249,10 @@ function DatabaseStep({
       setError(String(data.error ?? "Something went wrong."));
       setBusy(false);
     };
+    const body = (extra: Record<string, unknown>) =>
+      pasted ? { token: pasted, ...extra } : extra;
 
-    const planned = await post("/api/setup/database", { token, action: "plan" });
+    const planned = await post("/api/setup/database", body({ action: "plan" }));
     if (!planned.ok) return fail(planned.data);
     const all = (planned.data.all as string[]) ?? [];
     const pending = new Set((planned.data.pending as string[]) ?? []);
@@ -246,13 +270,13 @@ function DatabaseStep({
       if (!first) await new Promise((r) => setTimeout(r, spacingMs));
       first = false;
       mark(name, "running");
-      const r = await post("/api/setup/database", { token, action: "apply", name });
+      const r = await post("/api/setup/database", body({ action: "apply", name }));
       if (!r.ok) return fail(r.data, name);
       mark(name, "done");
     }
 
     mark(AUTH_STEP, "running");
-    const auth = await post("/api/setup/database", { token, action: "auth" });
+    const auth = await post("/api/setup/database", body({ action: "auth" }));
     if (!auth.ok) return fail(auth.data, AUTH_STEP);
     mark(AUTH_STEP, "done");
 
@@ -260,13 +284,148 @@ function DatabaseStep({
     onDone();
   }
 
+  const retry = error && progress.length;
+
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    <div className="space-y-3">
       <p className="text-sm">
         This creates your blog&apos;s tables in Supabase and points sign-in
-        emails (password resets, confirmations) at this site. It needs a
-        Supabase access token, used once and never saved.
+        emails (password resets, confirmations) at this site. It needs
+        permission to manage this blog&apos;s Supabase project, used only
+        during setup and never saved.
       </p>
+
+      {connected ? (
+        <div className="space-y-3">
+          <p className="text-sm">
+            <span aria-hidden className="text-green-600">✓</span> Connected to
+            Supabase.
+          </p>
+          <button
+            type="button"
+            onClick={() => run("")}
+            disabled={busy || disabled}
+            className={buttonClass}
+          >
+            {busy ? "Setting up…" : retry ? "Try again" : "Set up database"}
+          </button>
+        </div>
+      ) : connectAvailable ? (
+        <div className="space-y-2">
+          {disabled ? (
+            <span aria-disabled className={`inline-block ${buttonClass} opacity-50`}>
+              Connect with Supabase
+            </span>
+          ) : (
+            // A plain link on purpose: this leaves the app for Supabase.
+            // eslint-disable-next-line @next/next/no-html-link-for-pages
+            <a href="/api/setup/supabase/start" className={`inline-block ${buttonClass}`}>
+              Connect with Supabase
+            </a>
+          )}
+          <p className={muted}>
+            You&apos;ll sign in to Supabase and approve access for the
+            organization that owns this blog&apos;s project
+            {projectRef ? (
+              <>
+                {" "}
+                (<code>{projectRef}</code>)
+              </>
+            ) : null}
+            , then come straight back here.
+          </p>
+          {connectError ? (
+            <p role="alert" className="text-sm text-(--danger)">
+              {connectError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ProgressList progress={progress} />
+      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
+
+      {connected && !busy ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer">Use an access token instead</summary>
+          <div className="mt-3">
+            <TokenForm
+              token={token}
+              setToken={setToken}
+              projectRef={projectRef}
+              busy={busy}
+              disabled={disabled}
+              retry={!!retry}
+              onSubmit={() => run(token)}
+            />
+          </div>
+        </details>
+      ) : null}
+      {!connected ? (
+        <details className="text-sm" open={!connectAvailable || undefined}>
+          <summary className="cursor-pointer">
+            {connectAvailable ? "Or paste an access token instead" : "Paste an access token"}
+          </summary>
+          <div className="mt-3">
+            <TokenForm
+              token={token}
+              setToken={setToken}
+              projectRef={projectRef}
+              busy={busy}
+              disabled={disabled}
+              retry={!!retry}
+              onSubmit={() => run(token)}
+            />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function ProgressList({ progress }: { progress: ProgressItem[] }) {
+  if (!progress.length) return null;
+  return (
+    <ul aria-live="polite" className="space-y-1 text-sm">
+      {progress.map((p) => (
+        <li key={p.label} className="flex items-center gap-2">
+          <span aria-hidden className="inline-block w-4 text-center">
+            {PROGRESS_ICON[p.state]}
+          </span>
+          <span className={p.state === "waiting" ? muted : undefined}>{p.label}</span>
+          <span className="sr-only">({p.state})</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The fallback: a hand-made, scoped Supabase access token.
+function TokenForm({
+  token,
+  setToken,
+  projectRef,
+  busy,
+  disabled,
+  retry,
+  onSubmit,
+}: {
+  token: string;
+  setToken: (t: string) => void;
+  projectRef: string | null;
+  busy: boolean;
+  disabled: boolean;
+  retry: boolean;
+  onSubmit: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      className="space-y-3"
+    >
       <ol className="list-decimal space-y-2 pl-6 text-sm">
         <li>
           Open{" "}
@@ -325,24 +484,8 @@ function DatabaseStep({
           className={inputClass}
         />
       </label>
-      {progress.length ? (
-        <ul aria-live="polite" className="space-y-1 text-sm">
-          {progress.map((p) => (
-            <li key={p.label} className="flex items-center gap-2">
-              <span aria-hidden className="inline-block w-4 text-center">
-                {PROGRESS_ICON[p.state]}
-              </span>
-              <span className={p.state === "waiting" ? muted : undefined}>
-                {p.label}
-              </span>
-              <span className="sr-only">({p.state})</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
       <button type="submit" disabled={busy || disabled} className={buttonClass}>
-        {busy ? "Setting up…" : error && progress.length ? "Try again" : "Set up database"}
+        {busy ? "Setting up…" : retry ? "Try again" : "Set up database"}
       </button>
     </form>
   );

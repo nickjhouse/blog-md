@@ -6,6 +6,8 @@ import { siteConfig } from "@/lib/site.config";
 import { checkPublishableKey, getSetupStatus, isUnlocked } from "@/lib/setup/status";
 import { projectRefFromUrl } from "@/lib/setup/core";
 import { getSupabaseUrl } from "@/lib/supabase/env";
+import { getConnectBaseUrl, getConnectedToken } from "@/lib/setup/connect";
+import { CONNECT_ERRORS } from "@/lib/setup/oauth";
 
 export const metadata: Metadata = {
   title: "Set up your blog",
@@ -16,7 +18,11 @@ export const dynamic = "force-dynamic";
 // One-time setup for a freshly deployed site: connect Supabase, build the
 // database, create the admin account, name the blog — then this page is a 404
 // for good. See src/lib/setup/status.ts for when it locks.
-export default async function SetupPage() {
+export default async function SetupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ supabase?: string | string[] }>;
+}) {
   const status = await getSetupStatus();
   if (status.kind === "locked") notFound();
 
@@ -76,9 +82,16 @@ export default async function SetupPage() {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const origin = host ? `${proto}://${host}` : "";
 
+  const connectCode = (await searchParams).supabase;
+  const connectError =
+    typeof connectCode === "string" ? (CONNECT_ERRORS[connectCode] ?? null) : null;
+
   return (
     <SetupWizard
       unlocked={unlocked}
+      connectAvailable={getConnectBaseUrl() !== null}
+      supabaseConnected={unlocked && (await getConnectedToken()) !== null}
+      connectError={connectError}
       schema={status.schema}
       publishableKeyOk={unlocked ? await checkPublishableKey() : null}
       origin={origin}
