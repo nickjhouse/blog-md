@@ -70,7 +70,7 @@
         "description": "Supabase secret key (starts with sb_secret_). Supabase dashboard → Project Settings → API Keys. Stays on the server; never sent to browsers."
       },
       "SETUP_PASSWORD": {
-        "description": "Make up a long password. After deploying, open /setup on your new site and enter it to finish setup. /setup locks itself once you're done."
+        "description": "Replace the example with a long password you make up (12+ characters). After deploying, open /setup on your new site and enter it to finish setup. /setup locks itself once you're done."
       }
     }
   }

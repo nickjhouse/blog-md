@@ -1,7 +1,13 @@
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
-import { UNLOCK_TTL_MS, signUnlockToken, verifyUnlockToken } from "@/lib/setup/core";
+import {
+  UNLOCK_TTL_MS,
+  isPlaceholderSetting,
+  setupPasswordProblem,
+  signUnlockToken,
+  verifyUnlockToken,
+} from "@/lib/setup/core";
 
 // Server-side state for the one-time /setup wizard.
 //
@@ -14,7 +20,7 @@ import { UNLOCK_TTL_MS, signUnlockToken, verifyUnlockToken } from "@/lib/setup/c
 export const UNLOCK_COOKIE = "blogmd_setup";
 
 export type SetupStatus =
-  | { kind: "env-missing"; missing: string[] }
+  | { kind: "env-missing"; missing: string[]; problems: string[] }
   | { kind: "db-error"; message: string }
   | { kind: "locked" }
   | { kind: "open"; schema: "missing" | "outdated" | "ready" };
@@ -27,20 +33,32 @@ export function setupPassword(): string {
   return process.env.SETUP_PASSWORD ?? "";
 }
 
+// A value still holding the deploy form's placeholder counts as missing.
+const unset = (v: string | undefined): boolean => !v || isPlaceholderSetting(v);
+
 export function missingEnv(): string[] {
   const missing: string[] = [];
-  if (!getSupabaseUrl()) missing.push("SUPABASE_URL");
-  if (!getSupabasePublishableKey()) missing.push("SUPABASE_PUBLISHABLE_KEY");
-  if (!process.env.SUPABASE_SECRET_KEY) missing.push("SUPABASE_SECRET_KEY");
+  if (unset(getSupabaseUrl())) missing.push("SUPABASE_URL");
+  if (unset(getSupabasePublishableKey())) missing.push("SUPABASE_PUBLISHABLE_KEY");
+  if (unset(process.env.SUPABASE_SECRET_KEY)) missing.push("SUPABASE_SECRET_KEY");
   if (!setupPassword()) missing.push("SETUP_PASSWORD");
   return missing;
 }
 
+/** Settings that are present but unusable (e.g. a guessable SETUP_PASSWORD). */
+export function envProblems(): string[] {
+  const problem = setupPasswordProblem(setupPassword());
+  return problem ? [problem] : [];
+}
+
 export async function getSetupStatus(): Promise<SetupStatus> {
   const missing = missingEnv();
+  const problems = envProblems();
   // Without the secret key we can't tell whether the site is already set up,
-  // so only reveal the env checklist — nothing in the wizard works yet.
-  if (missing.length) return { kind: "env-missing", missing };
+  // so only reveal the env checklist — nothing in the wizard works yet. A
+  // guessable SETUP_PASSWORD also stops here: every /api/setup/* route needs
+  // status "open", so nothing can be unlocked with it.
+  if (missing.length || problems.length) return { kind: "env-missing", missing, problems };
 
   const admin = createAdminClient();
 

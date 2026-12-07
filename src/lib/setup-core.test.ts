@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  MIN_SETUP_PASSWORD,
   isMigrationVersionClash,
+  isPlaceholderSetting,
   mergeAllowList,
   passwordMatches,
   pendingMigrations,
   projectRefFromUrl,
+  setupPasswordProblem,
   signUnlockToken,
   validateFinishInput,
   verifyUnlockToken,
@@ -99,4 +102,29 @@ test("isMigrationVersionClash spots a same-second history clash only", () => {
   );
   assert.equal(isMigrationVersionClash('relation "profiles" already exists'), false);
   assert.equal(isMigrationVersionClash("syntax error at or near \"x\""), false);
+});
+
+test("setupPasswordProblem rejects the shipped placeholders and short passwords", () => {
+  // Every placeholder .dev.vars.example has shipped, and the current one.
+  const shipped = readFileSync(".dev.vars.example", "utf8").match(/^SETUP_PASSWORD=(.*)$/m)?.[1] ?? "";
+  assert.ok(shipped, ".dev.vars.example should carry a SETUP_PASSWORD placeholder");
+  assert.notEqual(setupPasswordProblem(shipped), null);
+  assert.notEqual(setupPasswordProblem("choose-a-long-random-password"), null);
+  assert.notEqual(setupPasswordProblem("  Choose-A-Long-Random-Password "), null);
+  assert.notEqual(setupPasswordProblem("x".repeat(MIN_SETUP_PASSWORD - 1)), null);
+  assert.equal(setupPasswordProblem("x".repeat(MIN_SETUP_PASSWORD)), null);
+  assert.equal(setupPasswordProblem("correct horse battery staple"), null);
+  // Empty is reported as missing, not as a problem.
+  assert.equal(setupPasswordProblem(""), null);
+});
+
+test("isPlaceholderSetting spots the .dev.vars.example Supabase placeholders", () => {
+  const example = readFileSync(".dev.vars.example", "utf8");
+  for (const key of ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"]) {
+    const v = example.match(new RegExp(`^${key}=(.*)$`, "m"))?.[1] ?? "";
+    assert.equal(isPlaceholderSetting(v), true, key);
+  }
+  assert.equal(isPlaceholderSetting("https://abcdefghijklmnopqrst.supabase.co"), false);
+  assert.equal(isPlaceholderSetting("sb_publishable_Ab3dEf9hIjKlMnOp"), false);
+  assert.equal(isPlaceholderSetting("sb_secret_Ab3dEf9hIjKlMnOp"), false);
 });
