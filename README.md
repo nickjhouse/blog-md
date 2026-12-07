@@ -57,13 +57,17 @@ Supabase project and Cloudflare account; nothing is shared with anyone else's.
 3. When the deploy finishes, **open `https://<your-site>/setup`**, enter your
    setup password, and follow the three steps:
    1. It checks your Supabase keys.
-   2. It builds the database. Paste a Supabase
-      [access token](https://supabase.com/dashboard/account/tokens) when asked:
+   2. It builds the database. Click **Connect with Supabase**, sign in, and
+      approve access for the organization that owns this blog's project. The
+      access lasts under an hour and is never saved. This also points
+      Supabase's sign-in emails at your site.
+
+      Prefer not to connect? Paste a Supabase
+      [access token](https://supabase.com/dashboard/account/tokens) instead:
       resource access **Project** (just this blog's project), with **Read and
       write** on **Project settings**, **Database**, **Migrations**, and
       **Auth config**, and *No access* for everything else. It's used once and
-      never saved (delete it afterwards if you like). This also points
-      Supabase's sign-in emails at your site.
+      never saved (delete it afterwards if you like).
    3. You create your admin account and name your blog.
 
    Then `/setup` locks itself for good (it's a 404 from then on) and you land in
@@ -328,6 +332,11 @@ values, the browser loads them from `/runtime-config.js` (public values only).
 **For `/setup`:** `SETUP_PASSWORD` (any password you make up, 12+ characters,
 not the `.dev.vars.example` placeholder). Only used
 until setup finishes. `ADMIN_EMAIL` is only used by the manual seed path.
+`SUPABASE_CONNECT_URL` is optional: **Connect with Supabase** goes through a
+small sign-in helper at `https://blog-md.com` (it holds the Supabase OAuth
+app's client secret, which can't live in this public repo, and stores nothing).
+To use your own helper instead, set this to its URL (the helper's code is in
+the blog-md-site repo under `src/worker.js`).
 
 **Optional** (each feature stays inert until configured): Resend (`RESEND_*`,
 `NOTIFY_*`), Turnstile (`*TURNSTILE*`), Sentry (`NEXT_PUBLIC_SENTRY_LOADER_URL`),

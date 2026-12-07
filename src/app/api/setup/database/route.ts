@@ -19,12 +19,16 @@ import {
   updateAuthConfig,
 } from "@/lib/setup/management";
 import { getSetupStatus, isUnlocked } from "@/lib/setup/status";
+import { clearConnectedToken, getConnectedToken } from "@/lib/setup/connect";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/setup/database { token, action, name? } — with a Supabase access
-// token (sent with each call, used only for that request, never stored). The
-// page drives it one step at a time so it can show progress:
+// POST /api/setup/database { token?, action, name? } — with a Supabase access
+// token: either the one "Connect with Supabase" left in a sealed cookie (see
+// src/lib/setup/connect.ts, deleted once the "auth" step succeeds), or one the
+// owner pasted (sent with each call, used only for that request, never stored).
+// A pasted token wins. The page drives it one step at a time so it can show
+// progress:
 //
 //  action "plan"  → checks the token, returns the migrations still to apply;
 //  action "apply" → applies ONE migration (`name`) and records it in the
@@ -49,8 +53,14 @@ export async function POST(req: NextRequest) {
     action?: unknown;
     name?: unknown;
   } | null;
-  const token = typeof body?.token === "string" ? body.token.trim() : "";
-  if (!token) return jsonError("Paste your Supabase access token.", 400);
+  const pasted = typeof body?.token === "string" ? body.token.trim() : "";
+  const token = pasted || (await getConnectedToken()) || "";
+  if (!token)
+    return jsonError(
+      "Connect with Supabase first (or paste an access token). If you already connected, the connection may have expired: connect again.",
+      400,
+    );
+  const hint = pasted ? PERMISSIONS_HINT : CONNECT_HINT;
 
   const ref = projectRefFromUrl(getSupabaseUrl());
   if (!ref)
@@ -61,28 +71,39 @@ export async function POST(req: NextRequest) {
 
   switch (body?.action) {
     case "plan":
-      return plan(token, ref);
+      return plan(token, ref, hint, !pasted);
     case "apply":
-      return apply(token, ref, typeof body?.name === "string" ? body.name : "");
-    case "auth":
-      return configureAuth(token, ref, req.nextUrl.origin);
+      return apply(token, ref, typeof body?.name === "string" ? body.name : "", hint);
+    case "auth": {
+      const res = await configureAuth(token, ref, req.nextUrl.origin, hint);
+      // Done with Supabase: forget the connected token right away.
+      if (res.ok && !pasted) await clearConnectedToken();
+      return res;
+    }
     default:
       return jsonError("Unknown action.", 400);
   }
 }
 
-async function plan(token: string, ref: string) {
+async function plan(token: string, ref: string, hint: string, connected: boolean) {
   try {
     await getProject(token, ref);
   } catch (e) {
     if (e instanceof ManagementApiError && (e.status === 401 || e.status === 403))
-      return jsonError(`Supabase didn't accept that access token. ${PERMISSIONS_HINT}`, 400);
-    if (e instanceof ManagementApiError && e.status === 404)
       return jsonError(
-        "That access token can't see this blog's Supabase project. Make sure you're signed in to the account that owns it.",
+        connected
+          ? `Supabase didn't accept the connection. ${hint}`
+          : `Supabase didn't accept that access token. ${hint}`,
         400,
       );
-    return managementFailure(e, "checking the access token");
+    if (e instanceof ManagementApiError && e.status === 404)
+      return jsonError(
+        connected
+          ? `You're connected, but not to the organization that owns this blog's Supabase project (${ref}). Click Connect with Supabase again and pick that organization.`
+          : "That access token can't see this blog's Supabase project. Make sure you're signed in to the account that owns it.",
+        400,
+      );
+    return managementFailure(e, "checking access to your Supabase project", hint);
   }
 
   try {
@@ -108,11 +129,11 @@ async function plan(token: string, ref: string) {
       spacingMs: MIGRATION_SPACING_MS,
     });
   } catch (e) {
-    return managementFailure(e, "reading the migration history");
+    return managementFailure(e, "reading the migration history", hint);
   }
 }
 
-async function apply(token: string, ref: string, name: string) {
+async function apply(token: string, ref: string, name: string, hint: string) {
   const m = MIGRATIONS.find((x) => x.name === name);
   if (!m) return jsonError("Unknown migration.", 400);
   try {
@@ -128,11 +149,11 @@ async function apply(token: string, ref: string, name: string) {
     }
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return managementFailure(e, `running migration ${m.name}`);
+    return managementFailure(e, `running migration ${m.name}`, hint);
   }
 }
 
-async function configureAuth(token: string, ref: string, siteUrl: string) {
+async function configureAuth(token: string, ref: string, siteUrl: string, hint: string) {
   try {
     // Make the new tables visible to the API right away.
     await runQuery(token, ref, "notify pgrst, 'reload schema'").catch(() => {});
@@ -143,7 +164,7 @@ async function configureAuth(token: string, ref: string, siteUrl: string) {
     });
     return NextResponse.json({ ok: true, siteUrl });
   } catch (e) {
-    return managementFailure(e, "updating the sign-in settings");
+    return managementFailure(e, "updating the sign-in settings", hint);
   }
 }
 
@@ -154,12 +175,14 @@ function sleep(ms: number) {
 // The scoped-token permissions /setup needs (also listed in SetupWizard).
 const PERMISSIONS_HINT =
   "The token needs Read and write on: Project settings, Database, Migrations, and Auth config. Create a new token with those and try again.";
+const CONNECT_HINT =
+  "Click Connect with Supabase again and approve access, or paste an access token instead.";
 
-function managementFailure(e: unknown, step: string) {
+function managementFailure(e: unknown, step: string, hint: string) {
   console.error(`[setup] failed while ${step}:`, e);
   if (e instanceof ManagementApiError && (e.status === 401 || e.status === 403)) {
     return NextResponse.json(
-      { error: `Supabase refused that while ${step}. ${PERMISSIONS_HINT}` },
+      { error: `Supabase refused that while ${step}. ${hint}` },
       { status: 400 },
     );
   }
