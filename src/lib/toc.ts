@@ -6,16 +6,35 @@ import { slugify } from "@/lib/slug";
 
 export type TocItem = { id: string; text: string; level: 2 | 3 };
 
+// Decode in ONE pass with a single regex: every entity is replaced exactly
+// once, so an author's literal "&lt;" (stored as "&amp;lt;" or "&#x26;lt;")
+// stays "&lt;" — sequential .replace() calls would double-decode it.
+// Numeric references matter because rehype-stringify encodes "&" in heading
+// text as "&#x26;", not "&amp;".
+const NAMED: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+};
+
+const fromCodePoint = (cp: number, raw: string): string =>
+  Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)
+    ? String.fromCodePoint(cp)
+    : raw;
+
 const decodeEntities = (s: string): string =>
   s
     .replace(/<[^>]+>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    // &amp; LAST — decoding it first would double-decode: an author's literal
-    // "&lt;" (stored as "&amp;lt;") would end up as "<".
-    .replace(/&amp;/g, "&")
+    .replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (raw, body: string) => {
+      if (body[0] === "#") {
+        const hex = body[1] === "x" || body[1] === "X";
+        return fromCodePoint(parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10), raw);
+      }
+      return NAMED[body] ?? raw;
+    })
     .trim();
 
 export function buildToc(html: string): { html: string; toc: TocItem[] } {

@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 
 
 // Catches posts that went live via a future-dated published_at (nothing fires at
-// that moment). Triggered by Supabase pg_cron + pg_net (see README.md).
+// that moment). Triggered every 15 min by the Worker's Cron Trigger (worker.ts →
+// scheduled()); also callable with CRON_SECRET (legacy pg_cron; see README.md).
 // Idempotent: sendPostNewsletter claims atomically, so re-runs never double-send.
 
 // Only consider posts that went live within this window. The cron exists solely

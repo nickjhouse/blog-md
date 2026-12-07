@@ -6,8 +6,9 @@ import { reportServerError } from "@/lib/error-report";
 
 export const dynamic = "force-dynamic";
 
-// Scheduled off-platform DB backup → R2. Triggered by Supabase pg_cron + pg_net
-// (see README.md), same pattern as the newsletter cron. No-ops with 503 until
+// Scheduled off-platform DB backup → R2. Triggered nightly by the Worker's Cron
+// Trigger (worker.ts → scheduled(), 03:00 UTC); also callable with CRON_SECRET
+// (e.g. legacy pg_cron + pg_net setups; see README.md). No-ops with 503 until
 // the BACKUP_R2_BUCKET binding is configured.
 //
 // Accept-then-run: the response is a 202 and the backup itself runs in
