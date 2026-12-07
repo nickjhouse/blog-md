@@ -22,12 +22,20 @@ import { getSetupStatus, isUnlocked } from "@/lib/setup/status";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/setup/database { token } — with a Supabase access token (used for
-// this request only, never stored):
-//  1. applies every bundled migration not yet in the project's migration
-//     history, in order;
-//  2. points Supabase Auth's Site URL + redirect allow-list at this site, so
-//     confirmation / password-reset emails link here instead of localhost.
+// POST /api/setup/database { token, action, name? } — with a Supabase access
+// token (sent with each call, used only for that request, never stored). The
+// page drives it one step at a time so it can show progress:
+//
+//  action "plan"  → checks the token, returns the migrations still to apply;
+//  action "apply" → applies ONE migration (`name`) and records it in the
+//                   project's migration history;
+//  action "auth"  → points Supabase Auth's Site URL + redirect allow-list at
+//                   this site, so confirmation / reset emails link here.
+//
+// Supabase versions each applied migration with a seconds-resolution
+// timestamp, so two applies in the same second clash. The page waits
+// MIGRATION_SPACING_MS between "apply" calls, and "apply" retries once on that
+// exact clash.
 export async function POST(req: NextRequest) {
   const status = await getSetupStatus();
   if (status.kind === "locked") return jsonError("Not found.", 404);
@@ -36,7 +44,11 @@ export async function POST(req: NextRequest) {
   if (!(await isUnlocked()))
     return jsonError("Your setup session expired. Reload and enter the setup password again.", 401);
 
-  const body = (await req.json().catch(() => null)) as { token?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as {
+    token?: unknown;
+    action?: unknown;
+    name?: unknown;
+  } | null;
   const token = typeof body?.token === "string" ? body.token.trim() : "";
   if (!token) return jsonError("Paste your Supabase access token.", 400);
 
@@ -47,7 +59,19 @@ export async function POST(req: NextRequest) {
       409,
     );
 
-  const applied: string[] = [];
+  switch (body?.action) {
+    case "plan":
+      return plan(token, ref);
+    case "apply":
+      return apply(token, ref, typeof body?.name === "string" ? body.name : "");
+    case "auth":
+      return configureAuth(token, ref, req.nextUrl.origin);
+    default:
+      return jsonError("Unknown action.", 400);
+  }
+}
+
+async function plan(token: string, ref: string) {
   try {
     await getProject(token, ref);
   } catch (e) {
@@ -77,44 +101,50 @@ export async function POST(req: NextRequest) {
           409,
         );
     }
-    // Supabase versions each applied migration with a seconds-resolution
-    // timestamp, so back-to-back applies can land in the same second and
-    // clash. Space them out, and retry once if a clash happens anyway.
-    let lastAppliedAt = 0;
-    for (const m of pendingMigrations(MIGRATIONS, done)) {
-      try {
-        await sleep(lastAppliedAt + MIGRATION_SPACING_MS - Date.now());
-        try {
-          await applyMigration(token, ref, m.name, m.sql);
-        } catch (e) {
-          if (!(e instanceof ManagementApiError && isMigrationVersionClash(e.message))) throw e;
-          await sleep(MIGRATION_SPACING_MS);
-          await applyMigration(token, ref, m.name, m.sql);
-        }
-      } catch (e) {
-        return managementFailure(e, `running migration ${m.name}`, applied);
-      }
-      lastAppliedAt = Date.now();
-      applied.push(m.name);
+    return NextResponse.json({
+      ok: true,
+      all: MIGRATIONS.map((m) => m.name),
+      pending: pendingMigrations(MIGRATIONS, done).map((m) => m.name),
+      spacingMs: MIGRATION_SPACING_MS,
+    });
+  } catch (e) {
+    return managementFailure(e, "reading the migration history");
+  }
+}
+
+async function apply(token: string, ref: string, name: string) {
+  const m = MIGRATIONS.find((x) => x.name === name);
+  if (!m) return jsonError("Unknown migration.", 400);
+  try {
+    // Idempotent: a retried click (or a double submit) never re-runs one.
+    if ((await listAppliedMigrations(token, ref)).includes(m.name))
+      return NextResponse.json({ ok: true, alreadyApplied: true });
+    try {
+      await applyMigration(token, ref, m.name, m.sql);
+    } catch (e) {
+      if (!(e instanceof ManagementApiError && isMigrationVersionClash(e.message))) throw e;
+      await sleep(MIGRATION_SPACING_MS);
+      await applyMigration(token, ref, m.name, m.sql);
     }
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return managementFailure(e, `running migration ${m.name}`);
+  }
+}
+
+async function configureAuth(token: string, ref: string, siteUrl: string) {
+  try {
     // Make the new tables visible to the API right away.
     await runQuery(token, ref, "notify pgrst, 'reload schema'").catch(() => {});
-  } catch (e) {
-    return managementFailure(e, "reading the migration history", applied);
-  }
-
-  const siteUrl = req.nextUrl.origin;
-  try {
     const auth = await getAuthConfig(token, ref);
     await updateAuthConfig(token, ref, {
       site_url: siteUrl,
       uri_allow_list: mergeAllowList(auth.uri_allow_list, `${siteUrl}/**`),
     });
+    return NextResponse.json({ ok: true, siteUrl });
   } catch (e) {
-    return managementFailure(e, "updating the sign-in settings", applied);
+    return managementFailure(e, "updating the sign-in settings");
   }
-
-  return NextResponse.json({ ok: true, applied, siteUrl });
 }
 
 function sleep(ms: number) {
@@ -125,20 +155,17 @@ function sleep(ms: number) {
 const PERMISSIONS_HINT =
   "The token needs Read and write on: Project settings, Database, Migrations, and Auth config. Create a new token with those and try again.";
 
-function managementFailure(e: unknown, step: string, applied: string[] = []) {
+function managementFailure(e: unknown, step: string) {
   console.error(`[setup] failed while ${step}:`, e);
   if (e instanceof ManagementApiError && (e.status === 401 || e.status === 403)) {
     return NextResponse.json(
-      { error: `Supabase refused that while ${step}. ${PERMISSIONS_HINT}`, applied },
+      { error: `Supabase refused that while ${step}. ${PERMISSIONS_HINT}` },
       { status: 400 },
     );
   }
   const detail = e instanceof Error ? e.message : String(e);
   return NextResponse.json(
-    {
-      error: `Something went wrong while ${step}: ${detail}`,
-      applied,
-    },
+    { error: `Something went wrong while ${step}: ${detail}` },
     { status: 502 },
   );
 }

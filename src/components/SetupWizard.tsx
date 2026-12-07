@@ -175,6 +175,16 @@ function Steps({ schema, publishableKeyOk, origin, configuredSiteUrl, projectRef
   );
 }
 
+type ProgressState = "waiting" | "running" | "done" | "failed";
+type ProgressItem = { label: string; state: ProgressState };
+const AUTH_STEP = "Point sign-in emails at this site";
+const PROGRESS_ICON: Record<ProgressState, string> = {
+  waiting: "·",
+  running: "…",
+  done: "✓",
+  failed: "✗",
+};
+
 // Minimum permissions for a scoped Supabase access token, as named in the
 // dashboard's "Generate token" form. Keep in sync with the Management API
 // calls in src/app/api/setup/database/route.ts (project lookup, migration
@@ -199,21 +209,55 @@ function DatabaseStep({
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [applied, setApplied] = useState<string[]>([]);
+  const [progress, setProgress] = useState<ProgressItem[]>([]);
 
+  const mark = (label: string, state: ProgressState) =>
+    setProgress((items) => items.map((i) => (i.label === label ? { ...i, state } : i)));
+
+  // Drives the database route one step at a time (plan → each migration →
+  // sign-in settings) so the owner sees progress instead of a long spinner.
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { ok, data } = await post("/api/setup/database", { token });
-    setApplied(Array.isArray(data.applied) ? (data.applied as string[]) : []);
-    if (ok) {
-      setToken("");
-      onDone();
-      return;
+    setProgress([]);
+
+    const fail = (data: Record<string, unknown>, label?: string) => {
+      if (label) mark(label, "failed");
+      setError(String(data.error ?? "Something went wrong."));
+      setBusy(false);
+    };
+
+    const planned = await post("/api/setup/database", { token, action: "plan" });
+    if (!planned.ok) return fail(planned.data);
+    const all = (planned.data.all as string[]) ?? [];
+    const pending = new Set((planned.data.pending as string[]) ?? []);
+    const spacingMs = Number(planned.data.spacingMs) || 1100;
+    setProgress([
+      ...all.map((name) => ({
+        label: name,
+        state: (pending.has(name) ? "waiting" : "done") as ProgressState,
+      })),
+      { label: AUTH_STEP, state: "waiting" },
+    ]);
+
+    let first = true;
+    for (const name of all.filter((n) => pending.has(n))) {
+      if (!first) await new Promise((r) => setTimeout(r, spacingMs));
+      first = false;
+      mark(name, "running");
+      const r = await post("/api/setup/database", { token, action: "apply", name });
+      if (!r.ok) return fail(r.data, name);
+      mark(name, "done");
     }
-    setError(String(data.error ?? "Something went wrong."));
-    setBusy(false);
+
+    mark(AUTH_STEP, "running");
+    const auth = await post("/api/setup/database", { token, action: "auth" });
+    if (!auth.ok) return fail(auth.data, AUTH_STEP);
+    mark(AUTH_STEP, "done");
+
+    setToken("");
+    onDone();
   }
 
   return (
@@ -281,12 +325,24 @@ function DatabaseStep({
           className={inputClass}
         />
       </label>
-      {applied.length ? (
-        <p className={muted}>Applied: {applied.join(", ")}</p>
+      {progress.length ? (
+        <ul aria-live="polite" className="space-y-1 text-sm">
+          {progress.map((p) => (
+            <li key={p.label} className="flex items-center gap-2">
+              <span aria-hidden className="inline-block w-4 text-center">
+                {PROGRESS_ICON[p.state]}
+              </span>
+              <span className={p.state === "waiting" ? muted : undefined}>
+                {p.label}
+              </span>
+              <span className="sr-only">({p.state})</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
       <button type="submit" disabled={busy || disabled} className={buttonClass}>
-        {busy ? "Setting up… (this can take a minute)" : "Set up database"}
+        {busy ? "Setting up…" : error && progress.length ? "Try again" : "Set up database"}
       </button>
     </form>
   );
