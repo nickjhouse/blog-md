@@ -35,8 +35,28 @@ export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "./.open-nex
 type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException(): void };
 type ScheduledController = { scheduledTime: number; cron: string };
 type FetchHandler = { fetch(req: Request, env: unknown, ctx: Ctx): Promise<Response> };
+type Fetcher = { fetch(input: string | Request, init?: RequestInit): Promise<Response> };
 
 const app = handler as FetchHandler;
+
+// OpenNext's revalidation queue (open-next.config.ts) re-renders stale pages by
+// calling this Worker through env.WORKER_SELF_REFERENCE. Rather than a service
+// binding in wrangler.jsonc, which must name the Worker and breaks when the
+// Deploy button picks another name, use ctx.exports.default: Cloudflare's
+// built-in binding back to this Worker (compat flag enable_ctx_exports).
+// A WORKER_SELF_REFERENCE you bind yourself still wins.
+function withSelfReference(env: unknown, ctx: Ctx): unknown {
+  const e = env as Record<string, unknown>;
+  if (e.WORKER_SELF_REFERENCE) return env;
+  const self = (ctx as Ctx & { exports?: { default?: Fetcher } }).exports?.default;
+  if (!self) return env;
+  try {
+    e.WORKER_SELF_REFERENCE = self;
+    return env;
+  } catch {
+    return { ...e, WORKER_SELF_REFERENCE: self };
+  }
+}
 
 async function runJob(job: CronJob, env: unknown, ctx: Ctx): Promise<void> {
   const res = await app.fetch(
@@ -44,7 +64,7 @@ async function runJob(job: CronJob, env: unknown, ctx: Ctx): Promise<void> {
       method: "POST",
       headers: { [INTERNAL_CRON_HEADER]: internalCronToken() },
     }),
-    env,
+    withSelfReference(env, ctx),
     ctx,
   );
   const body = (await res.text()).slice(0, 500);
@@ -59,7 +79,9 @@ async function runJob(job: CronJob, env: unknown, ctx: Ctx): Promise<void> {
 }
 
 const worker = {
-  fetch: app.fetch,
+  fetch(req: Request, env: unknown, ctx: Ctx) {
+    return app.fetch(req, withSelfReference(env, ctx), ctx);
+  },
 
   async scheduled(controller: ScheduledController, env: unknown, ctx: Ctx) {
     const jobs = jobsFor(new Date(controller.scheduledTime));
