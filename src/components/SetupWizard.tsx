@@ -132,6 +132,10 @@ function Steps({
   const connectionOk = publishableKeyOk !== false;
   const siteUrlMismatch =
     origin && configuredSiteUrl.replace(/\/+$/, "") !== origin.replace(/\/+$/, "");
+  // Still on Cloudflare's free *.workers.dev address: offer to switch to the
+  // owner's own domain BEFORE step 2, because step 2 points Supabase sign-in
+  // emails at whatever address this page is open on, and /setup is gone after.
+  const onWorkersDev = /\.workers\.dev$/i.test(hostOf(origin));
 
   return (
     <section className="max-w-2xl">
@@ -140,6 +144,7 @@ function Steps({
         Three steps. When you finish, this page switches itself off for good and
         takes you to your dashboard.
       </p>
+      {onWorkersDev && !dbReady ? <DomainCallout origin={origin} /> : null}
       <ol className="mt-6 space-y-4">
         <StepCard n={1} title="Connect to Supabase" done={connectionOk}>
           {connectionOk ? (
@@ -180,13 +185,83 @@ function Steps({
       {siteUrlMismatch ? (
         <p className={`mt-6 ${muted}`}>
           Heads up: links in your feeds, sitemap and share cards currently use{" "}
-          <code>{configuredSiteUrl}</code>. To use <code>{origin}</code> (or your
-          own domain later), add a Worker variable <code>SITE_URL</code> with that
-          address in Cloudflare (Settings → Variables and Secrets). You can do
-          this after setup.
+          <code>{configuredSiteUrl}</code>, not <code>{origin}</code>. To fix
+          that, add <code>SITE_URL</code> with your blog&apos;s address
+          {onWorkersDev ? " (your own domain, if you add one)" : null} in
+          Cloudflare under <strong>Settings → Variables and Secrets</strong>{" "}
+          (type <em>Secret</em>). You can do this after setup.
         </p>
       ) : null}
     </section>
+  );
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
+// Shown while the blog is still on its *.workers.dev address. Written for
+// people who have never touched the Cloudflare dashboard.
+function DomainCallout({ origin }: { origin: string }) {
+  const worker = hostOf(origin).split(".")[0] || "your blog";
+  return (
+    <aside className="mt-6 space-y-3 rounded-lg border border-(--border-strong) p-5 text-sm">
+      <h2 className="font-semibold">Want your blog on your own domain? Add it first.</h2>
+      <p>
+        Your blog is at <code>{origin}</code> right now. Step 2 tells Supabase to
+        send sign-in emails (confirmations, password resets) with links to this
+        exact address. If you plan to use your own domain, like{" "}
+        <code>blog.example.com</code>, connect it before you go on, then finish
+        setup from there:
+      </p>
+      <ol className="list-decimal space-y-2 pl-6">
+        <li>
+          In the{" "}
+          <a
+            href="https://dash.cloudflare.com/?to=/:account/workers-and-pages"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            Cloudflare dashboard
+          </a>
+          , open <strong>Workers &amp; Pages → {worker} → Settings</strong>. Under{" "}
+          <strong>Domains &amp; Routes</strong>, click <strong>Add</strong>, choose{" "}
+          <strong>Custom domain</strong>, type your domain, and save. Cloudflare
+          sets up the DNS record and the HTTPS certificate for you. (Your domain
+          has to be in this Cloudflare account. If it isn&apos;t yet, add it under{" "}
+          <strong>Domains → Add a domain</strong>, or buy one in Cloudflare.)
+        </li>
+        <li>
+          On the same Settings page, under{" "}
+          <strong>Variables and Secrets</strong>, click <strong>Add</strong>.
+          Choose type <strong>Secret</strong>, name it <code>SITE_URL</code>, and
+          set the value to your full address, like{" "}
+          <code>https://blog.example.com</code> (no slash at the end). This is
+          the address your feeds, sitemap and share links use.
+        </li>
+        <li>
+          Wait a minute or two, then open <code>https://your-domain/setup</code>{" "}
+          and continue there. You&apos;ll enter your setup password again.
+        </li>
+      </ol>
+      <p className={muted}>
+        No domain yet? Just carry on. You can add one later; the README section{" "}
+        <a
+          href="https://github.com/nickjhouse/blog-md#custom-domain"
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
+          Custom domain
+        </a>{" "}
+        lists what to update when you do.
+      </p>
+    </aside>
   );
 }
 

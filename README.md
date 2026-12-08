@@ -54,7 +54,13 @@ Supabase project and Cloudflare account; nothing is shared with anyone else's.
    plus a `SETUP_PASSWORD` you make up. The form comes pre-filled with
    placeholders: **replace all four**. `/setup` won't start while any is still
    a placeholder, or while `SETUP_PASSWORD` is under 12 characters.
-3. When the deploy finishes, **open `https://<your-site>/setup`**, enter your
+3. **Using your own domain? Connect it now**, before setup (optional, but
+   easiest at this point). Setup points Supabase's sign-in emails at whatever
+   address you run it on, so run it on the address you'll keep. Follow steps 1
+   and 2 of [Custom domain](#custom-domain) below, then use your domain in the
+   next step. `/setup` also shows these instructions while you're still on the
+   `*.workers.dev` address.
+4. When the deploy finishes, **open `https://<your-site>/setup`**, enter your
    setup password, and follow the three steps:
    1. It checks your Supabase keys.
    2. It builds the database. Click **Connect with Supabase**, sign in, and
@@ -73,10 +79,46 @@ Supabase project and Cloudflare account; nothing is shared with anyone else's.
    Then `/setup` locks itself for good (it's a 404 from then on) and you land in
    `/admin`, signed in.
 
-Still manual, all optional: Google sign-in (see **Supabase setup** step 4),
-email via Resend, Turnstile, Sentry, scheduled jobs, and a custom domain. If you
-add a domain, also add a Worker variable `SITE_URL` with that address so
-feeds, sitemap, and share cards use it.
+Still manual, all optional: a [custom domain](#custom-domain), Google sign-in
+(see **Supabase setup** step 4), email via Resend, Turnstile, Sentry, and
+scheduled jobs.
+
+## Custom domain
+
+Your blog starts out at a free address like `my-blog.<you>.workers.dev`. To put
+it on your own domain (say `blog.example.com`):
+
+1. **Attach the domain to the Worker.** In the
+   [Cloudflare dashboard](https://dash.cloudflare.com), open
+   **Workers & Pages → your blog → Settings → Domains & Routes**, click
+   **Add → Custom domain**, enter the domain, and save. Cloudflare creates the
+   DNS record and HTTPS certificate for you; it can take a few minutes to go
+   live. The domain must be in the same Cloudflare account. If it isn't yet,
+   add it first (**Domains → Add a domain**, then switch your nameservers at
+   your registrar as Cloudflare shows you), or buy one through Cloudflare.
+2. **Tell the blog its address.** On the same **Settings** page, under
+   **Variables and Secrets**, add `SITE_URL` = `https://blog.example.com` (no
+   trailing slash). Choose type **Secret**: unlike plain-text variables,
+   secrets survive future deploys. Without this, your RSS feed, sitemap,
+   canonical links, share buttons and social-media preview cards keep pointing
+   at the old address.
+
+If you did this **before** running `/setup`, you're done: just run `/setup` on
+the new domain. If you add the domain **after** setup, also do these:
+
+3. **Supabase sign-in links.** In the Supabase dashboard, open
+   **Authentication → URL Configuration**. Set **Site URL** to
+   `https://blog.example.com`, and under **Redirect URLs** add
+   `https://blog.example.com/**`. Otherwise confirmation and password-reset
+   emails send people to the old address (or get rejected).
+4. **Only if you set them up:** add the domain to your **Turnstile** widget's
+   hostnames (Cloudflare → Turnstile → your widget → Settings), and, for
+   Google sign-in, add it to **Authorized JavaScript origins** in your Google
+   OAuth client. Git-connected builds that set `NEXT_PUBLIC_SITE_URL` as a
+   build variable should change it there too.
+
+The old `workers.dev` address keeps working after you add a domain. To turn it
+off, go to **Settings → Domains & Routes** and disable `workers.dev`.
 
 ## Quick start (local)
 
