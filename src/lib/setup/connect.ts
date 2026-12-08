@@ -8,8 +8,19 @@ import {
 } from "@/lib/setup/oauth";
 import { setupPassword } from "@/lib/setup/status";
 
-// Server-side state for "Connect with Supabase" on /setup. See
+// Server-side state for "Connect with Supabase", used by /setup and by
+// /admin/updates (applying the migrations an update brought). See
 // src/lib/setup/oauth.ts for the whole flow.
+
+/** Who started the flow, so the callback knows where to return. */
+export type ConnectPurpose = "setup" | "admin";
+
+// Key for the sealed cookies. SETUP_PASSWORD is required for /setup; a site
+// set up by hand may not have one, so /admin/updates falls back to the
+// Supabase secret key (server-only, like the password).
+function cookieSecret(): string {
+  return setupPassword() || process.env.SUPABASE_SECRET_KEY || "";
+}
 
 /** PKCE verifier + state while the user is on Supabase's consent screen. */
 const FLOW_COOKIE = "blogmd_sb_flow";
@@ -22,10 +33,10 @@ export function getConnectBaseUrl(): string | null {
 
 export async function startFlow(
   secure: boolean,
-  flow: { state: string; verifier: string },
+  flow: { state: string; verifier: string; purpose: ConnectPurpose },
 ): Promise<void> {
   const expiresAt = Date.now() + OAUTH_FLOW_TTL_MS;
-  (await cookies()).set(FLOW_COOKIE, await seal(setupPassword(), flow, expiresAt), {
+  (await cookies()).set(FLOW_COOKIE, await seal(cookieSecret(), flow, expiresAt), {
     httpOnly: true,
     secure,
     // Lax, not Strict: the browser comes back from Supabase via a cross-site
@@ -37,12 +48,20 @@ export async function startFlow(
 }
 
 /** Reads and deletes the in-progress flow (each one can be finished once). */
-export async function takeFlow(): Promise<{ state: string; verifier: string } | null> {
+export async function takeFlow(): Promise<{
+  state: string;
+  verifier: string;
+  purpose: ConnectPurpose;
+} | null> {
   const jar = await cookies();
-  const data = await unseal(setupPassword(), jar.get(FLOW_COOKIE)?.value, Date.now());
+  const data = await unseal(cookieSecret(), jar.get(FLOW_COOKIE)?.value, Date.now());
   jar.delete({ name: FLOW_COOKIE, path: "/api/setup/supabase" });
   if (!data?.state || !data.verifier) return null;
-  return { state: data.state, verifier: data.verifier };
+  return {
+    state: data.state,
+    verifier: data.verifier,
+    purpose: data.purpose === "admin" ? "admin" : "setup",
+  };
 }
 
 export async function saveConnectedToken(
@@ -54,7 +73,7 @@ export async function saveConnectedToken(
     OAUTH_TOKEN_MAX_TTL_MS,
     Math.max(60_000, (expiresInSeconds || 3600) * 1000 - 5 * 60 * 1000),
   );
-  (await cookies()).set(TOKEN_COOKIE, await seal(setupPassword(), { token }, Date.now() + ttl), {
+  (await cookies()).set(TOKEN_COOKIE, await seal(cookieSecret(), { token }, Date.now() + ttl), {
     httpOnly: true,
     secure,
     sameSite: "strict",
@@ -65,7 +84,7 @@ export async function saveConnectedToken(
 
 export async function getConnectedToken(): Promise<string | null> {
   const data = await unseal(
-    setupPassword(),
+    cookieSecret(),
     (await cookies()).get(TOKEN_COOKIE)?.value,
     Date.now(),
   );
