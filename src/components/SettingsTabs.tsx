@@ -10,6 +10,7 @@ const TABS: { label: string; href: string; enabled: boolean }[] = [
   { label: "Brand mark", href: "/admin/settings/brand", enabled: true },
   { label: "Theme", href: "/admin/settings/theme", enabled: true },
   { label: "Comments", href: "/admin/settings/comments", enabled: true },
+  { label: "Sign-in", href: "/admin/settings/sign-in", enabled: true },
   { label: "Newsletter", href: "/admin/settings/newsletter", enabled: true },
 ];
 
