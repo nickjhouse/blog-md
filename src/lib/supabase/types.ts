@@ -711,6 +711,7 @@ export type Database = {
           bulk_publish_sends_newsletter: boolean
           contact_email: string | null
           contact_enabled: boolean
+          google_signin_enabled: boolean
           home_intro: string | null
           home_intro_enabled: boolean
           id: boolean
@@ -737,6 +738,7 @@ export type Database = {
           bulk_publish_sends_newsletter?: boolean
           contact_email?: string | null
           contact_enabled?: boolean
+          google_signin_enabled?: boolean
           home_intro?: string | null
           home_intro_enabled?: boolean
           id?: boolean
@@ -763,6 +765,7 @@ export type Database = {
           bulk_publish_sends_newsletter?: boolean
           contact_email?: string | null
           contact_enabled?: boolean
+          google_signin_enabled?: boolean
           home_intro?: string | null
           home_intro_enabled?: boolean
           id?: boolean

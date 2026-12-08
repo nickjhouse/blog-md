@@ -85,6 +85,17 @@ export async function PUT(req: NextRequest) {
     }
   }
 
+  // Google sign-in toggle (migration 0010). Written on its own, not through
+  // SiteSettings, so sites that haven't run 0010 yet keep every other setting
+  // working; for them this write fails and says so.
+  if (typeof o.google_signin_enabled === "boolean") {
+    const { error } = await createAdminClient()
+      .from("site_settings")
+      .update({ google_signin_enabled: o.google_signin_enabled })
+      .eq("id", true);
+    if (error) return serverError(error);
+  }
+
   await updateSettings(patch);
   // contact toggle + newsletter-prompt config are baked into cached pages.
   revalidateLayout();

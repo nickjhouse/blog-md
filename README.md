@@ -154,8 +154,11 @@ until the env vars are set.
       trigger, the storage buckets + their policies, and the `site_settings`
       singleton row. **Both are required** — skip the supplement and signups,
       uploads, and saved settings will silently break.
-4. **Authentication → Providers**: enable Email and Google (add your Google
-   OAuth credentials).
+4. **Authentication → Providers**: enable Email, and Google if you want it (add
+   your Google OAuth credentials). Then turn on **Settings → Comments →
+   Show "Continue with Google"** in `/admin`. The button is off by default and
+   also stays hidden while Google isn't enabled in Supabase, so visitors never
+   see a sign-in option that can't work.
 5. **Create your admin account:** sign up at `/signup` using your `ADMIN_EMAIL`.
    This also creates your `profiles` row via the `on_auth_user_created` trigger
    (confirm the email first if Supabase email-confirmation is enabled). Then set
