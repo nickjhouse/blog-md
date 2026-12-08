@@ -120,6 +120,47 @@ the new domain. If you add the domain **after** setup, also do these:
 The old `workers.dev` address keeps working after you add a domain. To turn it
 off, go to **Settings → Domains & Routes** and disable `workers.dev`.
 
+## Getting updates
+
+A Deploy to Cloudflare copy is a separate repository, not a GitHub fork, so it
+doesn't hear about blog-md's fixes on its own. It ships with a small workflow,
+[`update-from-blog-md.yml`](./.github/workflows/update-from-blog-md.yml), that
+does it for you:
+
+- **Once a day** it checks blog-md for new commits and merges them into your
+  `main` branch. Cloudflare redeploys your site as it does for any push. If that
+  build fails, the current version stays live.
+- **Your own changes are kept.** The names and IDs Cloudflare wrote into
+  `wrangler.jsonc` always win, and so do your edits elsewhere unless blog-md
+  changed the very same lines. In that case nothing is applied and an issue
+  titled *blog-md update needs a hand* explains what to do.
+- **Database changes** (a new file in `supabase/migrations/`) can't be run from
+  GitHub. When an update brings one, an issue titled *Run the database update
+  for blog-md (…)* holds the SQL: paste it into Supabase → **SQL Editor** →
+  **Run**. The site keeps working until you do; only the new feature waits.
+- **Update now:** in your repository, open **Actions → Update from blog-md →
+  Run workflow**. The first time, GitHub may ask you to enable workflows on the
+  Actions tab.
+
+GitHub emails you about new issues, so you'll hear when something needs you.
+The version your site is on is recorded in `.github/blog-md-version`.
+
+Options, under **Settings → Secrets and variables → Actions**: set the variable
+`BLOG_MD_UPDATES` to `pull-request` to review each update as a pull request
+(also tick **Settings → Actions → General → Allow GitHub Actions to create and
+approve pull requests**), or to `off` to stop updates. GitHub's built-in token
+can't change workflow files, so when blog-md changes its own
+`.github/workflows` files you get an issue with links to copy them by hand,
+unless you add a `SYNC_TOKEN` secret (see the comments at the top of the
+workflow file). On a public repository GitHub pauses scheduled workflows after
+60 days without a commit; running the workflow by hand turns it back on.
+
+**Deployed before this workflow existed?** Add it once: in your repository on
+GitHub, choose **Add file → Create new file**, name it
+`.github/workflows/update-from-blog-md.yml`, paste in
+[the workflow](https://raw.githubusercontent.com/nickjhouse/blog-md/main/.github/workflows/update-from-blog-md.yml),
+and commit. Then run it as above; the first update brings the rest.
+
 ## Quick start (local)
 
 ```bash
