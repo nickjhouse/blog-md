@@ -39,6 +39,16 @@ export async function GET(request: NextRequest) {
     if (!error) {
       return NextResponse.redirect(new URL(next, request.url));
     }
+    // A password-reset link needs the session, so there's nothing to fall
+    // back to: ask for a fresh link in this browser.
+    if (next === "/account/update-password") {
+      return NextResponse.redirect(
+        new URL(
+          "/login?error=That+reset+link+only+works+in+the+browser+you+requested+it+from.+Use+Forgot+password+to+get+a+new+one.",
+          request.url,
+        ),
+      );
+    }
     return NextResponse.redirect(
       new URL("/login?notice=Email+confirmed.+Please+sign+in.", request.url),
     );

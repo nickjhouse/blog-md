@@ -27,7 +27,11 @@ export function ResetRequestForm() {
     }
     const supabase = createClient();
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/account/update-password`,
+      // Through /auth/confirm, which turns the link's ?code= into a session
+      // before showing the new-password form. Pointing straight at
+      // /account/update-password left people signed out there, so it bounced
+      // them back to /reset (with Supabase's default email template).
+      redirectTo: `${window.location.origin}/auth/confirm?next=/account/update-password`,
       captchaToken: captchaToken ?? undefined,
     });
     setLoading(false);
