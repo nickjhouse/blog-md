@@ -40,4 +40,8 @@ export const MIGRATIONS: readonly BundledMigration[] = [
     name: "0009_setup_completed_at",
     sql: "-- One-time /setup wizard lock. /setup (src/app/setup) claims this atomically\n-- (`update … where setup_completed_at is null`) when it creates the first admin;\n-- once set, /setup is a 404 forever. Existing installs that predate the wizard\n-- already have an admin, which locks /setup on its own — this column stays null\n-- for them and nothing changes.\nalter table public.site_settings\n  add column if not exists setup_completed_at timestamp with time zone;\n",
   },
+  {
+    name: "0010_google_signin_toggle",
+    sql: "-- Admin toggle for the \"Continue with Google\" button on /login and /signup.\n--\n-- Off by default: a fresh install has no Google OAuth client configured in\n-- Supabase, so showing the button would only lead to an error page. The admin\n-- turns it on under Settings → Comments once Google is set up.\n--\n-- Existing installs where people already signed in with Google keep the\n-- button: if any Google identity exists, the toggle starts on.\nalter table public.site_settings\n  add column if not exists google_signin_enabled boolean not null default false;\n\nupdate public.site_settings\n  set google_signin_enabled = true\n  where exists (select 1 from auth.identities where provider = 'google');\n",
+  },
 ];

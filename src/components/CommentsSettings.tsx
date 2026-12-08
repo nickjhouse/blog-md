@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SiteSettings } from "@/lib/settings";
 import type { ModerationTerm } from "@/lib/terms";
+import type { GoogleProviderState } from "@/lib/google-signin-core";
 
 const muted = "text-black/60 dark:text-white/60";
 const numInput =
@@ -14,15 +15,34 @@ const numInput =
 export function CommentsSettings({
   settings,
   terms,
+  google,
 }: {
   settings: SiteSettings;
   terms: ModerationTerm[];
+  google: { enabled: boolean; migrated: boolean; provider: GoogleProviderState };
 }) {
   const router = useRouter();
   const [s, setS] = useState(settings);
   const [newTerm, setNewTerm] = useState("");
   const [newTermKind, setNewTermKind] = useState<"block" | "allow">("block");
   const [error, setError] = useState<string | null>(null);
+  const [googleOn, setGoogleOn] = useState(google.enabled);
+
+  async function setGoogle(next: boolean) {
+    setError(null);
+    setGoogleOn(next);
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ google_signin_enabled: next }),
+    });
+    if (!res.ok) {
+      setGoogleOn(!next);
+      setError("Could not save the Google sign-in setting.");
+      return;
+    }
+    router.refresh();
+  }
 
   async function persist(patch: Partial<SiteSettings>) {
     await fetch("/api/admin/settings", {
@@ -71,6 +91,28 @@ export function CommentsSettings({
       {error ? (
         <p className="text-sm text-(--danger)">{error}</p>
       ) : null}
+
+      <section>
+        <h2 className="text-lg font-semibold">Sign-in</h2>
+        <label className="mt-2 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={googleOn}
+            disabled={!google.migrated}
+            onChange={(e) => setGoogle(e.target.checked)}
+          />
+          Show “Continue with Google” on the sign-in and sign-up pages
+        </label>
+        <p className={`mt-1 text-sm ${muted}`}>
+          {!google.migrated
+            ? "Run migration 0010_google_signin_toggle.sql in the Supabase SQL Editor to use this setting. Until then the button shows only when Google is enabled in Supabase."
+            : google.provider === "enabled"
+              ? "Google is enabled in Supabase."
+              : google.provider === "disabled"
+                ? "Google isn’t enabled in Supabase yet, so the button stays hidden even when this is on. Turn it on under Authentication → Providers in the Supabase dashboard."
+                : "Couldn’t check whether Google is enabled in Supabase."}
+        </p>
+      </section>
 
       <section>
         <label className="flex items-center gap-2 text-sm">

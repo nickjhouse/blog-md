@@ -4,10 +4,15 @@ import Link from "next/link";
 import { SignUpForm } from "@/components/SignUpForm";
 import { GoogleButton } from "@/components/GoogleButton";
 import { AuthDivider } from "@/components/AuthDivider";
+import { showGoogleSignIn } from "@/lib/google-signin";
 
 export const metadata: Metadata = { title: "Create account" };
 
-export default function SignUpPage() {
+// Reads the Google sign-in toggle live, so it must stay dynamic.
+export const dynamic = "force-dynamic";
+
+export default async function SignUpPage() {
+  const google = await showGoogleSignIn();
   return (
     <section className="max-w-sm">
       <h1 className="text-2xl font-bold">Create account</h1>
@@ -20,8 +25,12 @@ export default function SignUpPage() {
       </p>
       <SignUpForm />
       <Suspense>
-        <AuthDivider />
-        <GoogleButton />
+        {google ? (
+          <>
+            <AuthDivider />
+            <GoogleButton />
+          </>
+        ) : null}
       </Suspense>
     </section>
   );
