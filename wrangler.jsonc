@@ -22,19 +22,21 @@
 		// Enable Node.js APIs (required by Next.js + the Supabase SDK on Workers).
 		"nodejs_compat",
 		// Let the app fetch public URLs (e.g. Supabase) from the Worker.
-		"global_fetch_strictly_public"
+		"global_fetch_strictly_public",
+		// ctx.exports: a binding back to this Worker that needs no Worker name.
+		// worker.ts hands it to OpenNext as WORKER_SELF_REFERENCE.
+		"enable_ctx_exports"
 	],
 	"assets": {
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
-	"services": [
-		{
-			"binding": "WORKER_SELF_REFERENCE",
-			// Must match "name" above.
-			"service": "my-blog"
-		}
-	],
+	// No "services" block on purpose. OpenNext's revalidation queue needs a
+	// binding back to this Worker (WORKER_SELF_REFERENCE). A service binding
+	// has to name the Worker, and the Deploy to Cloudflare button renames the
+	// Worker without updating it, so the first deploy failed with "references
+	// Worker 'my-blog' which was not found". worker.ts supplies it from
+	// ctx.exports instead, which works under any Worker name.
 	// Enables Next.js <Image> optimization on Cloudflare.
 	"images": {
 		"binding": "IMAGES"
