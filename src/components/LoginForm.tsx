@@ -20,6 +20,8 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(params.get("error"));
+  // Set by /auth/confirm after a successful email confirmation.
+  const notice = error ? null : params.get("notice");
   const [loading, setLoading] = useState(false);
   const turnstileRef = useRef<TurnstileHandle>(null);
 
@@ -102,6 +104,7 @@ export function LoginForm() {
 
       <TurnstileWidget ref={turnstileRef} />
 
+      {notice ? <p role="status" className="text-sm">{notice}</p> : null}
       {error ? <p role="alert" className="text-sm text-(--danger)">{error}</p> : null}
 
       <div className="flex items-center gap-4">
