@@ -31,9 +31,13 @@ SYNC_BRANCH="${SYNC_BRANCH:-sync/blog-md}"
 HAS_SYNC_TOKEN="${HAS_SYNC_TOKEN:-false}"
 REPO="${GITHUB_REPOSITORY:?}"
 BASE="${DEFAULT_BRANCH:-main}"
-# Files the Deploy button fills in with your own names and IDs. When blog-md and
-# your copy change the same lines, your lines win; other lines still update.
-KEEP_OURS=(wrangler.jsonc public/brand/icon.svg)
+# Files the Deploy button fills in with your own names and IDs (and this
+# workflow, in case you changed its schedule or mode). When blog-md and your
+# copy change the same lines, your lines win; other lines still update.
+KEEP_OURS=(wrangler.jsonc public/brand/icon.svg .github/workflows/update-from-blog-md.yml)
+# Files that always follow blog-md: this updater itself. (A site may have
+# added its own copy before blog-md changed it, which would otherwise clash.)
+TAKE_THEIRS=(scripts/update-from-blog-md.sh)
 
 ISSUE_STUCK="blog-md update needs a hand"
 ISSUE_WORKFLOWS="blog-md changed its GitHub workflow files"
@@ -59,24 +63,31 @@ find_issue() {
     --jq ".[] | select(.pull_request == null and .title == \"$1\") | .number" | head -n1
 }
 
-# Open an issue with this title and body file, or refresh the open one.
+# Open an issue with this title and body file, or refresh the open one. If
+# GitHub refuses, put the message in the run log and fail the run, so it shows
+# as a red X (and GitHub emails the owner) instead of passing silently.
 upsert_issue() {
   local title="$1" body_file="$2" n
-  n=$(find_issue "$title")
-  if [ -n "$n" ]; then
-    gh api -X PATCH "repos/$REPO/issues/$n" -F "body=@$body_file" >/dev/null
-    echo "Updated issue #$n: $title"
-  else
-    gh api "repos/$REPO/issues" -f "title=$title" -F "body=@$body_file" --jq '"Opened issue #\(.number): \(.title)"'
+  if n=$(find_issue "$title") && {
+    if [ -n "$n" ]; then
+      gh api -X PATCH "repos/$REPO/issues/$n" -F "body=@$body_file" >/dev/null && echo "Updated issue #$n: $title"
+    else
+      gh api "repos/$REPO/issues" -f "title=$title" -F "body=@$body_file" --jq '"Opened issue #\(.number): \(.title)"'
+    fi
+  }; then
+    return 0
   fi
+  echo "::error::Couldn't open the issue \"$title\". If this repository has a SYNC_TOKEN secret, give that token Issues: read and write (or delete the secret). The issue would have said:"
+  cat "$body_file"
+  exit 1
 }
 
 close_issue() {
   local n
   n=$(find_issue "$1")
   [ -z "$n" ] && return 0
-  gh api "repos/$REPO/issues/$n/comments" -f "body=$2" >/dev/null
-  gh api -X PATCH "repos/$REPO/issues/$n" -f state=closed >/dev/null
+  gh api "repos/$REPO/issues/$n/comments" -f "body=$2" >/dev/null || return 0
+  gh api -X PATCH "repos/$REPO/issues/$n" -f state=closed >/dev/null || return 0
   echo "Closed issue #$n: $1"
 }
 
@@ -169,10 +180,14 @@ if [ "$status" -eq 1 ]; then
     [ -z "$f" ] && continue
     # Workflow files are put back as they were further down.
     if [ "$HAS_SYNC_TOKEN" != "true" ] && [[ "$f" == .github/workflows/* ]]; then continue; fi
-    keep=false
+    keep=false theirs=false
     for k in "${KEEP_OURS[@]}"; do [ "$f" = "$k" ] && keep=true; done
+    for k in "${TAKE_THEIRS[@]}"; do [ "$f" = "$k" ] && theirs=true; done
     o=$(stage_field 2 "$f" 2) t=$(stage_field 3 "$f" 2) b=$(stage_field 1 "$f" 2) m=$(stage_field 2 "$f" 1)
-    if $keep && [ -n "$o" ] && [ -n "$t" ]; then
+    if $theirs && [ -n "$t" ]; then
+      git update-index --cacheinfo "$(stage_field 3 "$f" 1),$t,$f"
+      echo "Took blog-md's version of $f."
+    elif $keep && [ -n "$o" ] && [ -n "$t" ]; then
       git cat-file blob "$o" >"$tmp/ours"
       git cat-file blob "$t" >"$tmp/theirs"
       if [ -n "$b" ]; then git cat-file blob "$b" >"$tmp/base"; else : >"$tmp/base"; fi
