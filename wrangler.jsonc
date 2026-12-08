@@ -45,8 +45,8 @@
 	// ONE expression on purpose — the free plan allows 5 cron triggers per
 	// account; worker.ts decides which job runs on which tick. Deploying (or
 	// the Deploy to Cloudflare button) sets this up; no CRON_SECRET or
-	// Supabase pg_cron jobs are needed for these two. If you previously
-	// scheduled them with pg_cron, unschedule those (README → Scheduled jobs).
+	// Supabase pg_cron jobs are needed for these two. Migration 0011 removes
+	// the old pg_cron copies of these jobs (README → Scheduled jobs).
 	"triggers": {
 		"crons": ["*/15 * * * *"]
 	},
