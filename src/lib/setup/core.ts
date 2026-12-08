@@ -32,6 +32,31 @@ export function pendingMigrations<T extends { name: string }>(
   return all.filter((m) => !applied.has(m.name));
 }
 
+/** The number a migration name starts with ("0012_schema_version" → 12). */
+export function migrationNumber(name: string): number {
+  const m = name.match(/^(\d+)_/);
+  return m ? Number(m[1]) : 0;
+}
+
+/** Highest migration number among the bundled migrations. */
+export function latestSchemaVersion(all: readonly { name: string }[]): number {
+  return all.reduce((max, m) => Math.max(max, migrationNumber(m.name)), 0);
+}
+
+/**
+ * Migrations an existing site still needs, in order: those numbered above the
+ * version its database reports, minus any already in Supabase's migration
+ * history (a site set up by /setup has one; a hand-built one may not).
+ */
+export function migrationsAfter<T extends { name: string }>(
+  all: readonly T[],
+  version: number,
+  appliedNames: Iterable<string>,
+): T[] {
+  const applied = new Set(appliedNames);
+  return all.filter((m) => migrationNumber(m.name) > version && !applied.has(m.name));
+}
+
 /**
  * Supabase's migrations endpoint versions each migration with a
  * SECONDS-resolution timestamp, so two applied within the same second collide

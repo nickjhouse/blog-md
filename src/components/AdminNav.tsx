@@ -120,9 +120,12 @@ function renderMobileItem(it: NavItem, onClose: () => void) {
 export function AdminNav({
   unreadMessages,
   moderationCount,
+  databaseUpdates = 0,
 }: {
   unreadMessages: number;
   moderationCount: number;
+  /** Database changes an update brought that haven't been applied. */
+  databaseUpdates?: number;
 }) {
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -180,8 +183,9 @@ export function AdminNav({
         { href: "/admin/settings/newsletter", label: "Newsletter" },
       ],
     },
+    { href: "/admin/updates", label: "Updates", badge: databaseUpdates },
   ];
-  const totalAlerts = unreadMessages + moderationCount;
+  const totalAlerts = unreadMessages + moderationCount + databaseUpdates;
 
   return (
     <div className="mb-6 border-b border-(--border) pb-3 text-sm">

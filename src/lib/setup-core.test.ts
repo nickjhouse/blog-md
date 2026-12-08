@@ -4,6 +4,9 @@ import {
   MIN_SETUP_PASSWORD,
   isMigrationVersionClash,
   isPlaceholderSetting,
+  latestSchemaVersion,
+  migrationNumber,
+  migrationsAfter,
   mergeAllowList,
   passwordMatches,
   pendingMigrations,
@@ -38,6 +41,27 @@ test("bundled migrations are sorted, unique, and include the setup lock", () => 
   assert.equal(new Set(names).size, names.length);
   assert.ok(names.includes("0001_init"));
   assert.ok(names.some((n) => n.endsWith("_setup_completed_at")));
+});
+
+test("every migration from 0012 on raises schema_version to its own number", () => {
+  for (const m of MIGRATIONS) {
+    const n = migrationNumber(m.name);
+    if (n < 12) continue;
+    assert.match(
+      m.sql,
+      new RegExp(`set\\s+schema_version\\s*=\\s*greatest\\(\\s*schema_version\\s*,\\s*${n}\\s*\\)`, "i"),
+      `${m.name} must end with: update public.site_settings set schema_version = greatest(schema_version, ${n});`,
+    );
+  }
+});
+
+test("migrationsAfter skips what the version or the history already covers", () => {
+  const all = [{ name: "0009_a" }, { name: "0010_b" }, { name: "0011_c" }, { name: "0012_d" }];
+  assert.deepEqual(migrationsAfter(all, 10, []).map((m) => m.name), ["0011_c", "0012_d"]);
+  assert.deepEqual(migrationsAfter(all, 9, ["0010_b"]).map((m) => m.name), ["0011_c", "0012_d"]);
+  assert.deepEqual(migrationsAfter(all, 12, []), []);
+  assert.equal(latestSchemaVersion(all), 12);
+  assert.equal(migrationNumber("0012_schema_version"), 12);
 });
 
 test("migrations.generated.ts is in sync with supabase/migrations (run `npm run gen:migrations`)", () => {

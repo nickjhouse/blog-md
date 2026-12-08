@@ -135,9 +135,13 @@ does it for you:
   changed the very same lines. In that case nothing is applied and an issue
   titled *blog-md update needs a hand* explains what to do.
 - **Database changes** (a new file in `supabase/migrations/`) can't be run from
-  GitHub. When an update brings one, an issue titled *Run the database update
-  for blog-md (…)* holds the SQL: paste it into Supabase → **SQL Editor** →
-  **Run**. The site keeps working until you do; only the new feature waits.
+  GitHub. When the deployed code is newer than the database, `/admin` shows an
+  **Update database** banner: click it, sign in to Supabase (the same
+  **Connect with Supabase** as `/setup`; the access is used once and never
+  saved), and the missing changes are applied. **Admin → Updates** shows the
+  same, plus whether the site is on the latest blog-md. The site keeps working
+  until you do; only the new feature waits. The update also opens a GitHub
+  issue with the SQL, for anyone who'd rather paste it into the SQL Editor.
 - **Update now:** in your repository, open **Actions → Update from blog-md →
   Run workflow**. The first time, GitHub may ask you to enable workflows on the
   Actions tab.
@@ -221,9 +225,12 @@ until the env vars are set.
 
 > **Adding a migration.** Put the new `NNNN_name.sql` file in
 > `supabase/migrations/`, then run `npm run gen:migrations` and commit the
-> regenerated `src/lib/setup/migrations.generated.ts` — that's the copy the
-> `/setup` page applies (a Worker has no filesystem). `npm test` fails if you
-> forget.
+> regenerated `src/lib/setup/migrations.generated.ts` — that's the copy
+> `/setup` and **Admin → Updates** apply (a Worker has no filesystem). Make it
+> safe to run twice, and end it with
+> `update public.site_settings set schema_version = greatest(schema_version, NNNN);`
+> (its own number): that's how existing sites notice they're behind and show
+> the **Update database** banner. `npm test` fails if you forget either step.
 
 > **`ensure_rls` / RLS auto-enable.** The baseline installs an `ensure_rls` event
 > trigger (its function `rls_auto_enable` lives in `private`) that auto-enables

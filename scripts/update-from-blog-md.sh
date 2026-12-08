@@ -236,12 +236,11 @@ git reset --quiet --hard "$commit"
     echo
     echo "### Database update to run in Supabase"
     echo
-    echo "This update adds database changes. The site keeps working without them, but the new features that need them stay off until you run them:"
+    echo "This update adds database changes. The site keeps working without them, but the new features that need them stay off until they're applied."
     echo
-    echo "1. Open your project in the [Supabase dashboard](https://supabase.com/dashboard) and go to **SQL Editor**."
-    echo "2. For each file below, in order: start a new query, paste the SQL, and click **Run**."
+    echo "**Easiest:** once the site has redeployed, open your blog's admin. A banner at the top offers **Update database**: click it, sign in to Supabase, done. (Admin → Updates shows the same.)"
     echo
-    echo "Running one twice does no harm."
+    echo "**Or by hand:** open your project in the [Supabase dashboard](https://supabase.com/dashboard), go to **SQL Editor**, and for each file below, in order, start a new query, paste the SQL and click **Run**. Running one twice does no harm."
     for m in "${new_migrations[@]}"; do
       echo
       echo "<details><summary><code>$(basename "$m")</code></summary>"
@@ -266,7 +265,7 @@ if [ "$MODE" = "auto" ]; then
   close_issue "$ISSUE_STUCK" "The latest blog-md update went through, so this no longer needs anything from you." || true
   if [ "${#new_migrations[@]}" -gt 0 ]; then
     names=$(for m in "${new_migrations[@]}"; do basename "$m" .sql; done | paste -sd, - | sed 's/,/, /g')
-    { echo "Your site was just updated from blog-md."; echo; cat "$tmp/summary.md"; echo; echo "Close this issue once you've run the SQL."; } >"$tmp/body.md"
+    { echo "Your site was just updated from blog-md."; echo; cat "$tmp/summary.md"; echo; echo "Close this issue once the database is updated."; } >"$tmp/body.md"
     upsert_issue "Run the database update for blog-md ($names)" "$tmp/body.md"
   fi
 else

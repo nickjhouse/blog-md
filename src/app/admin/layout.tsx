@@ -3,6 +3,8 @@ import { getViewerContext, getMfaStepUpRequired } from "@/lib/auth";
 import { countUnreadContactMessages } from "@/lib/contact";
 import { countModerationQueue } from "@/lib/moderation";
 import { AdminNav } from "@/components/AdminNav";
+import Link from "next/link";
+import { pendingDatabaseUpdates } from "@/lib/schema-version";
 
 // Guards every /admin route. Admits CONTRIBUTORS (authors + admins); readers go
 // home, logged-out users to sign-in. This is the coarse gate — each admin-only
@@ -25,16 +27,40 @@ export default async function AdminLayout({
   // Rendered here rather than on the dashboard so every admin surface —
   // editor included — keeps section navigation and the moderation/messages
   // badges in view; no pogo-sticking through /admin to switch sections.
-  const [unreadMessages, moderationCount] = viewer.isAdmin
-    ? await Promise.all([countUnreadContactMessages(), countModerationQueue()])
-    : [0, 0];
+  const [unreadMessages, moderationCount, dbUpdates] = viewer.isAdmin
+    ? await Promise.all([
+        countUnreadContactMessages(),
+        countModerationQueue(),
+        pendingDatabaseUpdates(),
+      ])
+    : [0, 0, 0];
 
   return (
     <>
+      {/* The deployed code is newer than the database: a blog-md update
+          brought migrations that haven't run (src/lib/schema-version.ts). */}
+      {dbUpdates > 0 ? (
+        <div
+          role="status"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-(--border) px-4 py-3 text-sm"
+        >
+          <span>
+            Your site was updated and needs a matching database update
+            ({dbUpdates} {dbUpdates === 1 ? "change" : "changes"}).
+          </span>
+          <Link
+            href="/admin/updates"
+            className="shrink-0 rounded-md bg-(--button-bg) px-3 py-1.5 font-medium text-(--button-fg)"
+          >
+            Update database
+          </Link>
+        </div>
+      ) : null}
       {viewer.isAdmin ? (
         <AdminNav
           unreadMessages={unreadMessages}
           moderationCount={moderationCount}
+          databaseUpdates={dbUpdates}
         />
       ) : null}
       {children}

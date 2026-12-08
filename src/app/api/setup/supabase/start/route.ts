@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
 
   const state = randomToken();
   const verifier = randomToken(48);
-  await startFlow(req.nextUrl.protocol === "https:", { state, verifier });
+  await startFlow(req.nextUrl.protocol === "https:", { state, verifier, purpose: "setup" });
 
   return NextResponse.redirect(
     buildConnectUrl(base, {

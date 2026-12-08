@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Content-Security-Policy + security headers for SSR/Worker responses.
 // IMPORTANT: on Cloudflare Workers, public/_headers only applies to STATIC
 // assets, not Worker-rendered pages — so page-level security headers must be set
@@ -54,8 +55,23 @@ const SECURITY_HEADERS = [
   },
 ];
 
+// The blog-md version this site was built from, for Admin → Updates. Written
+// by scripts/update-from-blog-md.sh with each update; absent in blog-md itself
+// and on copies that don't have automatic updates yet.
+function blogMdVersion() {
+  try {
+    const v = readFileSync(new URL("./.github/blog-md-version", import.meta.url), "utf8").trim();
+    return /^[0-9a-f]{40}$/.test(v) ? v : "";
+  } catch {
+    return "";
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    BLOG_MD_VERSION: blogMdVersion(),
+  },
   images: {
     // Allow images served from Supabase Storage. Replace <project-ref> via env at runtime if needed.
     remotePatterns: [
