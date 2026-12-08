@@ -200,7 +200,7 @@ until the env vars are set.
       singleton row. **Both are required** — skip the supplement and signups,
       uploads, and saved settings will silently break.
 4. **Authentication → Providers**: enable Email, and Google if you want it (add
-   your Google OAuth credentials). Then turn on **Settings → Comments →
+   your Google OAuth credentials). Then turn on **Settings → Sign-in →
    Show "Continue with Google"** in `/admin`. The button is off by default and
    also stays hidden while Google isn't enabled in Supabase, so visitors never
    see a sign-in option that can't work.

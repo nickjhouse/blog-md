@@ -180,6 +180,7 @@ export function AdminNav({
         { href: "/admin/settings/brand", label: "Brand mark" },
         { href: "/admin/settings/theme", label: "Theme" },
         { href: "/admin/settings/comments", label: "Comments" },
+        { href: "/admin/settings/sign-in", label: "Sign-in" },
         { href: "/admin/settings/newsletter", label: "Newsletter" },
       ],
     },

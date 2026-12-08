@@ -5,7 +5,7 @@ import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 // both must pass:
 //
 //  1. The admin toggle (site_settings.google_signin_enabled, Settings →
-//     Comments). Off by default on new sites (migration 0010).
+//     Sign-in). Off by default on new sites (migration 0010).
 //  2. Google is actually enabled in Supabase (Authentication → Providers),
 //     read from the public GoTrue settings endpoint. This hides the button on
 //     a site that turned the toggle on but never finished the Google setup.
