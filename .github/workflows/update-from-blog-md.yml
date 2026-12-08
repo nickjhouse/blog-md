@@ -1,0 +1,64 @@
+name: Update from blog-md
+
+# Keeps this blog up to date with blog-md, the project it was copied from.
+# Once a day (and whenever you click Actions → "Update from blog-md" → Run
+# workflow) it checks blog-md for new fixes and features and, by default,
+# merges them into your main branch. Cloudflare then redeploys your site, the
+# same as for any other change. If the Cloudflare build fails, your current
+# site stays up.
+#
+# When an update needs something from you, it opens an issue in this
+# repository (GitHub emails you about it):
+#   - "Run the database update for blog-md (...)": SQL to paste into Supabase.
+#   - "blog-md update needs a hand": an update clashed with your own edits.
+#
+# All the logic is in scripts/update-from-blog-md.sh, which updates itself.
+# Optional settings (Settings → Secrets and variables → Actions):
+#   Variable BLOG_MD_UPDATES = auto (default) | pull-request | off
+#     pull-request opens a PR to review instead of merging. That also needs
+#     Settings → Actions → General → "Allow GitHub Actions to create and
+#     approve pull requests".
+#   Secret SYNC_TOKEN: a fine-grained token for this repository with Contents,
+#     Issues, Pull requests and Workflows set to read and write. Only needed to
+#     also receive changes to blog-md's own .github/workflows files.
+
+on:
+  schedule:
+    - cron: "23 9 * * *" # daily, 09:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: update-from-blog-md
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # Never runs in blog-md itself.
+    if: github.repository != 'nickjhouse/blog-md'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Update from blog-md
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
+          BLOG_MD_UPDATES: ${{ vars.BLOG_MD_UPDATES }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          script=scripts/update-from-blog-md.sh
+          if [ ! -f "$script" ]; then
+            # Sites deployed before this workflow existed get the script with
+            # their first update; until then, use blog-md's copy.
+            script="$RUNNER_TEMP/update-from-blog-md.sh"
+            curl -fsSL https://raw.githubusercontent.com/nickjhouse/blog-md/main/scripts/update-from-blog-md.sh -o "$script"
+          fi
+          bash "$script"
