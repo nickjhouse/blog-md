@@ -300,15 +300,10 @@ secret to create.
 - To turn the jobs off, delete the `triggers` block (or remove the trigger in
   the dashboard).
 
-**Upgrading from the pg_cron setup?** The routes still accept the
-`CRON_SECRET` bearer, so the old jobs keep working, but with the Cron Trigger
-deployed they'd run twice (harmless for newsletters, a duplicate backup for
-backups). Remove them in the Supabase SQL Editor:
-
-```sql
-select cron.unschedule('auto-newsletter');
-select cron.unschedule('db-backup');
-```
+**Upgrading from the pg_cron setup?** Older installs scheduled the newsletter
+and backup with pg_cron (`auto-newsletter`, `db-backup`). Migration `0011`
+removes those two jobs, since the Cron Trigger now runs them, so applying
+pending migrations is all an upgrade needs.
 
 `CRON_SECRET` is still used by the post-deploy revalidate script (see the
 deploy steps above), so keep it if you set it.
@@ -316,18 +311,16 @@ deploy steps above), so keep it if you set it.
 ### Data retention (pg_cron)
 
 Data retention runs entirely inside Postgres — no Worker route, no pg_net, no
-secret. `private.prune_data()` (migration `0006`) deletes analytics events older
-than 180 days, caps post revisions at the newest 30 per post, drops error-alert
-fingerprints not seen in 90 days, and clears newsletter confirmations expired
-more than 7 days ago. `pg_cron` is already installed by the baseline migration;
-schedule it daily at 03:30 UTC — after the 03:00 backup, so each backup captures
-data before it's pruned (SQL Editor):
+secret, and no setup step. `private.prune_data()` (migration `0006`) deletes
+analytics events older than 180 days, caps post revisions at the newest 30 per
+post, drops error-alert fingerprints not seen in 90 days, and clears newsletter
+confirmations expired more than 7 days ago. Migration `0011` schedules it with
+`pg_cron` daily at 03:30 UTC — after the 03:00 backup, so each backup captures
+data before it's pruned. `/setup` (or `supabase db push`) applies that migration
+like any other, so there's nothing to paste.
 
-```sql
-select cron.schedule('prune-data', '30 3 * * *', $$
-  select private.prune_data();
-$$);
-```
+Runs show in Supabase under **Integrations → Cron** (job `prune-data`). To turn
+it off, run `select cron.unschedule('prune-data');` in the SQL Editor.
 
 The function returns per-table deleted-row counts, so `cron.job_run_details`
 shows what each run did. Retention values live in the function body — adjust
