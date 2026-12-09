@@ -140,14 +140,14 @@ export function MediaBrowser({
     select = true,
   ): Promise<{ url: string; error: null } | { url: null; error: string }> {
     try {
-      const { url, path } = await uploadImage(file);
+      const { url, path, alt } = await uploadImage(file);
       setItems((prev) => [
         {
           path,
           url,
           size_bytes: file.size,
           content_type: file.type,
-          alt: null,
+          alt,
           created_at: new Date().toISOString(),
           used: 0,
         },
