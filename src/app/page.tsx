@@ -52,6 +52,7 @@ export default async function HomePage() {
             Signing in is optional — used only to comment and manage your account.
             See our{" "}
             <Link
+              prefetch={false}
               href="/privacy"
               className="text-(--accent) hover:underline"
             >
@@ -75,6 +76,7 @@ export default async function HomePage() {
               Series
             </h2>
             <Link
+              prefetch={false}
               href="/series"
               className="text-sm text-(--accent) hover:underline"
             >
@@ -85,6 +87,7 @@ export default async function HomePage() {
             {series.map((s) => (
               <li key={s.id}>
                 <Link
+                  prefetch={false}
                   href={`/series/${s.slug}`}
                   className="inline-block rounded-md border border-(--border-strong) px-2.5 py-1 text-sm hover:border-(--accent) hover:text-(--accent)"
                 >

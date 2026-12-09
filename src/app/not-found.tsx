@@ -16,12 +16,14 @@ export default function NotFound() {
       </p>
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
         <Link
+          prefetch={false}
           href="/"
           className="rounded-md bg-(--button-bg) px-4 py-2 text-sm font-medium text-(--button-fg)"
         >
           Back to home
         </Link>
         <Link
+          prefetch={false}
           href="/search"
           className="rounded-md border border-(--border-strong) px-4 py-2 text-sm hover:bg-(--hover)"
         >

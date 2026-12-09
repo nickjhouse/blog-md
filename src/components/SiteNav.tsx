@@ -42,25 +42,26 @@ export function SiteNav({
 
   const links = (
     <>
-      <Link href="/search" className="hover:underline" onClick={close}>
+      <Link prefetch={false} href="/search" className="hover:underline" onClick={close}>
         Search
       </Link>
       {session?.isAuthor ? (
         <>
-          <Link href="/admin" className="hover:underline" onClick={close}>
+          <Link prefetch={false} href="/admin" className="hover:underline" onClick={close}>
             {session.isAdmin ? "Admin" : "My posts"}
           </Link>
-          <Link href="/admin/new" className="hover:underline" onClick={close}>
+          <Link prefetch={false} href="/admin/new" className="hover:underline" onClick={close}>
             New post
           </Link>
         </>
       ) : null}
       {session ? (
         <>
-          <Link href="/bookmarks" className="hover:underline" onClick={close}>
+          <Link prefetch={false} href="/bookmarks" className="hover:underline" onClick={close}>
             Saved
           </Link>
           <Link
+            prefetch={false}
             href="/account"
             className="text-(--muted) hover:underline"
             onClick={close}
@@ -77,7 +78,7 @@ export function SiteNav({
           aria-hidden="true"
         />
       ) : (
-        <Link href="/login" className="hover:underline" onClick={close}>
+        <Link prefetch={false} href="/login" className="hover:underline" onClick={close}>
           Sign in
         </Link>
       )}
@@ -88,6 +89,7 @@ export function SiteNav({
     <nav aria-label="Main" className="mx-auto max-w-3xl px-4">
       <div className="flex items-center justify-between py-4">
         <Link
+          prefetch={false}
           href="/"
           className="flex items-center gap-2 whitespace-nowrap font-serif text-xl font-semibold tracking-tight"
         >

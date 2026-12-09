@@ -24,6 +24,7 @@ export default async function EditPagePage({ params }: { params: Params }) {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Edit page</h1>
         <Link
+          prefetch={false}
           href="/admin/pages"
           className="text-sm text-black/60 hover:underline dark:text-white/60"
         >

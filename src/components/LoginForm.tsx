@@ -116,6 +116,7 @@ export function LoginForm() {
           {loading ? "Signing in…" : "Sign in"}
         </button>
         <Link
+          prefetch={false}
           href="/reset"
           className="text-sm text-black/60 hover:underline dark:text-white/50"
         >

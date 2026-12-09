@@ -131,6 +131,7 @@ export default async function PostPage({ params }: { params: Params }) {
       <JsonLd data={breadcrumb} />
       <div className="flex items-center justify-between gap-4">
         <Link
+          prefetch={false}
           href="/"
           className="text-sm text-(--muted) hover:underline"
         >
@@ -160,6 +161,7 @@ export default async function PostPage({ params }: { params: Params }) {
         {post.category ? (
           <>
             <Link
+              prefetch={false}
               href={`/category/${post.category.slug}`}
               className="hover:underline"
             >
@@ -174,6 +176,7 @@ export default async function PostPage({ params }: { params: Params }) {
             <span aria-hidden> · </span>
             by{" "}
             <Link
+              prefetch={false}
               href={`/author/${post.author.display_name}`}
               className="hover:underline"
             >
@@ -214,6 +217,7 @@ export default async function PostPage({ params }: { params: Params }) {
         <div className="mt-8 flex flex-wrap gap-2">
           {post.tags.map((t) => (
             <Link
+              prefetch={false}
               key={t.slug}
               href={`/tag/${t.slug}`}
               className="rounded-md border border-(--border) px-2.5 py-1 text-xs text-black/70 hover:border-(--accent) hover:text-(--accent) dark:text-white/70"

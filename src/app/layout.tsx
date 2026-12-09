@@ -211,6 +211,7 @@ export default async function RootLayout({
             <div className="flex items-center gap-4">
               {showSeriesLink ? (
                 <Link
+                  prefetch={false}
                   href="/series"
                   className="hover:text-(--foreground)"
                 >
@@ -219,6 +220,7 @@ export default async function RootLayout({
               ) : null}
               {footerPages.map((p) => (
                 <Link
+                  prefetch={false}
                   key={p.slug}
                   href={`/${p.slug}`}
                   className="hover:text-(--foreground)"
@@ -228,6 +230,7 @@ export default async function RootLayout({
               ))}
               {settings.contact_enabled ? (
                 <Link
+                  prefetch={false}
                   href="/contact"
                   className="hover:text-(--foreground)"
                 >

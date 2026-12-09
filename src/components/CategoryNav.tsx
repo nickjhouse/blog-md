@@ -15,6 +15,7 @@ export function CategoryNav({
     <nav className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-black/60 dark:text-white/60">
       {categories.map((c) => (
         <Link
+          prefetch={false}
           key={c.slug}
           href={`/category/${c.slug}`}
           className={

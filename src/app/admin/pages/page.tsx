@@ -19,6 +19,7 @@ export default async function PagesPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Pages</h1>
         <Link
+          prefetch={false}
           href="/admin"
           className="text-sm text-black/60 hover:underline dark:text-white/60"
         >

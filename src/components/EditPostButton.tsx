@@ -19,6 +19,7 @@ export function EditPostButton({
   if (!session.isAdmin && session.userId !== authorId) return null;
   return (
     <Link
+      prefetch={false}
       href={`/admin/edit/${postId}`}
       className="rounded-md border border-(--border-strong) px-3 py-1 text-sm hover:bg-(--hover)"
     >
