@@ -246,12 +246,27 @@ export function MediaBrowser({
       setError(`${failed} of ${total} upload${total === 1 ? "" : "s"} failed.`);
   }
 
+  // The pick an item belongs to, as its light image or its dark version.
+  const pickOf = (item: MediaItem) =>
+    picks.findIndex((p) => p.url === item.url || p.dark === item.url);
+
+  // Multi-pick. Clicking a picked image (light or dark half) removes its whole
+  // entry. With "Light + dark pairs" on, the first click picks the light
+  // version and the next one its dark version, as one gallery image. Library
+  // files are stored under random names, so pairs can't be matched by name
+  // here the way uploads are.
   function togglePick(item: MediaItem) {
-    setPicks((prev) =>
-      prev.some((p) => p.url === item.url)
-        ? prev.filter((p) => p.url !== item.url)
-        : [...prev, { url: item.url }],
-    );
+    if (pickOf(item) !== -1) {
+      setPicks((prev) => prev.filter((p) => p.url !== item.url && p.dark !== item.url));
+      if (pairing?.light) setPairing({ light: null });
+      return;
+    }
+    if (!pairing) return setPicks((prev) => [...prev, { url: item.url }]);
+    if (!pairing.light) return setPairing({ light: item });
+    if (pairing.light.path === item.path) return setPairing({ light: null });
+    const light = pairing.light.url;
+    setPicks((prev) => [...prev, { url: light, dark: item.url }]);
+    setPairing({ light: null });
   }
 
   function pickItem(item: MediaItem) {
@@ -445,6 +460,18 @@ export function MediaBrowser({
             {pairing ? "Cancel pair" : "Light + dark pair"}
           </button>
         ) : null}
+        {multi ? (
+          <button
+            type="button"
+            onClick={() => setPairing((p) => (p ? null : { light: null }))}
+            aria-pressed={pairing !== null}
+            className={`rounded-md border px-3 py-1.5 text-sm ${
+              pairing ? "border-(--accent) text-(--accent)" : "border-(--border-strong)"
+            }`}
+          >
+            {pairing ? "Done pairing" : "Light + dark pairs"}
+          </button>
+        ) : null}
         {mode === "manage" ? (
           <>
             <span className="text-sm text-(--muted)">
@@ -493,9 +520,13 @@ export function MediaBrowser({
       {multi ? (
         <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--border) bg-(--surface) px-3 py-2">
           <p className="text-xs text-(--muted)">
-            {picks.length === 0
-              ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image."
-              : `${picks.length} selected, in the order shown. Click again to remove.`}
+            {pairing
+              ? pairing.light
+                ? "Now click its dark-mode version."
+                : "Click the light-mode version of an image, then its dark-mode version."
+              : picks.length === 0
+                ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image. For pairs already in the library, use Light + dark pairs."
+                : `${picks.length} selected, in the order shown. Click again to remove.`}
           </p>
           <div className="flex items-center gap-2">
             {picks.length > 0 ? (
@@ -580,7 +611,7 @@ export function MediaBrowser({
             className={`relative overflow-hidden rounded-md border ${
               (mode === "manage" && selecting && selected.has(item.path)) ||
               pairing?.light?.path === item.path ||
-              (multi && picks.some((p) => p.url === item.url))
+              (multi && pickOf(item) !== -1)
                 ? "border-(--accent) ring-1 ring-(--accent)"
                 : "border-(--border)"
             }`}
@@ -596,10 +627,14 @@ export function MediaBrowser({
                 />
               </label>
             ) : null}
-            {multi && picks.some((p) => p.url === item.url) ? (
+            {multi && pickOf(item) !== -1 ? (
               <span className="absolute left-1.5 top-1.5 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-(--accent) px-1.5 text-xs font-medium text-white">
-                {picks.findIndex((p) => p.url === item.url) + 1}
-                {picks.find((p) => p.url === item.url)?.dark ? " ◐" : ""}
+                {pickOf(item) + 1}
+                {picks[pickOf(item)].dark === item.url
+                  ? " · Dark"
+                  : picks[pickOf(item)].dark
+                    ? " · Light"
+                    : ""}
               </span>
             ) : null}
             {pairing?.light?.path === item.path ? (
@@ -618,9 +653,7 @@ export function MediaBrowser({
                   ? "cursor-pointer hover:opacity-90"
                   : "cursor-default"
               }`}
-              aria-pressed={
-                multi ? picks.some((p) => p.url === item.url) : undefined
-              }
+              aria-pressed={multi ? pickOf(item) !== -1 : undefined}
               aria-label={
                 mode === "pick"
                   ? `Select ${item.path}`
