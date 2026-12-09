@@ -8,9 +8,12 @@ import { useSession } from "./SessionProvider";
 
 export function SiteNav({
   brandIconUrl,
+  brandIconDarkUrl,
   siteName,
 }: {
   brandIconUrl: string;
+  /** Dark-mode mark, or null to use brandIconUrl in both themes. */
+  brandIconDarkUrl: string | null;
   siteName: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -88,14 +91,43 @@ export function SiteNav({
           href="/"
           className="flex items-center gap-2 whitespace-nowrap font-serif text-xl font-semibold tracking-tight"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={brandIconUrl}
-            alt=""
-            width={32}
-            height={32}
-            className="shrink-0 -translate-y-px"
-          />
+          {brandIconDarkUrl ? (
+            // Light/dark pair, same mechanism as post image pairs: the
+            // themed-light/themed-dark classes hide the off-theme one (keyed on
+            // <html class="dark">, set before paint), so it swaps instantly on
+            // toggle. Both are lazy so the hidden one doesn't download up
+            // front; ThemeManager warms it once the page is idle, so the first
+            // toggle doesn't flash.
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={brandIconUrl}
+                alt=""
+                width={32}
+                height={32}
+                loading="lazy"
+                className="themed-light shrink-0 -translate-y-px"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={brandIconDarkUrl}
+                alt=""
+                width={32}
+                height={32}
+                loading="lazy"
+                className="themed-dark shrink-0 -translate-y-px"
+              />
+            </>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={brandIconUrl}
+              alt=""
+              width={32}
+              height={32}
+              className="shrink-0 -translate-y-px"
+            />
+          )}
           {siteName}
         </Link>
 

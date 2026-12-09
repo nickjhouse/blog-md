@@ -52,4 +52,8 @@ export const MIGRATIONS: readonly BundledMigration[] = [
     name: "0012_schema_version",
     sql: "-- Records which blog-md database update this site's database is on, so the\n-- site itself can tell when an update brought SQL that hasn't been run yet\n-- and show the admin an \"Update database\" banner (src/lib/schema-version.ts).\n--\n-- EVERY migration from this one on ends by raising schema_version to its own\n-- number, whichever way it runs (/setup, /admin/updates, `supabase db push`\n-- or pasted into the SQL Editor). `npm test` checks for that line.\nalter table public.site_settings\n  add column if not exists schema_version integer not null default 0;\n\nupdate public.site_settings set schema_version = greatest(schema_version, 12);\n",
   },
+  {
+    name: "0013_brand_icon_dark",
+    sql: "-- Optional dark-mode version of the brand mark (Settings → Brand mark).\n--\n-- Null = no dark version: the nav logo and favicon use the light mark in both\n-- themes, exactly as before. When set, the nav logo swaps with the site's\n-- light/dark toggle and the favicon follows the device's color scheme. The\n-- file lives in the \"brand\" storage bucket next to the light mark.\nalter table public.site_settings\n  add column if not exists brand_icon_dark_path text;\n\nupdate public.site_settings set schema_version = greatest(schema_version, 13);\n",
+  },
 ];

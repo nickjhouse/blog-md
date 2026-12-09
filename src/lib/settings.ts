@@ -9,6 +9,8 @@ export type SiteSettings = {
   // Brand mark: null path = use the committed default icon.
   brand_icon_path: string | null;
   brand_icon_version: number;
+  // Optional dark-mode brand mark: null = the light mark is used in both themes.
+  brand_icon_dark_path: string | null;
   // Identity: null = fall back to site.config.ts defaults.
   site_name: string | null;
   site_description: string | null;
@@ -53,6 +55,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
   max_links_per_comment: 3,
   brand_icon_path: null,
   brand_icon_version: 0,
+  brand_icon_dark_path: null,
   site_name: null,
   site_description: null,
   contact_email: null,
@@ -71,6 +74,9 @@ const DEFAULT_SETTINGS: SiteSettings = {
   contact_enabled: true,
 };
 
+// PostgREST / Postgres codes meaning "that column isn't there".
+const MISSING_COLUMN = new Set(["PGRST204", "42703"]);
+
 // Settings are private (RLS blocks non-service-role), so read with the admin
 // client. Safe to call from admin server components / routes and the
 // (already service-role) comment route.
@@ -82,13 +88,30 @@ const DEFAULT_SETTINGS: SiteSettings = {
 // install) is still fine — only actual read errors throw.
 export async function getSettingsStrict(): Promise<SiteSettings> {
   const admin = createAdminClient();
-  const { data, error } = await admin
+  // brand_icon_dark_path came in migration 0013. Until the admin runs that
+  // database update the column is missing, and asking for it would fail the
+  // whole read (and drop every setting to its default). So on a missing-column
+  // error, read again without it: the site keeps working with a light-only mark.
+  const COLUMNS =
+    "require_comment_approval, notify_on_comment, rate_limit_seconds, max_links_per_comment, brand_icon_path, brand_icon_version, site_name, site_description, contact_email, site_locale, theme_overrides, theme_default, auto_newsletter_on_publish, auto_newsletter_include_authors, home_intro, home_intro_enabled, bulk_publish_sends_newsletter, newsletter_prompt_trigger, newsletter_prompt_scroll_pct, newsletter_prompt_delay_seconds, newsletter_prompt_redisplay_days, contact_enabled" as const;
+  const first = await admin
     .from("site_settings")
-    .select(
-      "require_comment_approval, notify_on_comment, rate_limit_seconds, max_links_per_comment, brand_icon_path, brand_icon_version, site_name, site_description, contact_email, site_locale, theme_overrides, theme_default, auto_newsletter_on_publish, auto_newsletter_include_authors, home_intro, home_intro_enabled, bulk_publish_sends_newsletter, newsletter_prompt_trigger, newsletter_prompt_scroll_pct, newsletter_prompt_delay_seconds, newsletter_prompt_redisplay_days, contact_enabled",
-    )
+    .select(`${COLUMNS}, brand_icon_dark_path`)
     .eq("id", true)
     .maybeSingle();
+  let data: Omit<NonNullable<typeof first.data>, "brand_icon_dark_path"> & {
+    brand_icon_dark_path?: string | null;
+  } | null = first.data;
+  let error = first.error;
+  if (error && MISSING_COLUMN.has(error.code ?? "")) {
+    const retry = await admin
+      .from("site_settings")
+      .select(COLUMNS)
+      .eq("id", true)
+      .maybeSingle();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) throw error;
   return {
     require_comment_approval: data?.require_comment_approval ?? false,
@@ -97,6 +120,7 @@ export async function getSettingsStrict(): Promise<SiteSettings> {
     max_links_per_comment: data?.max_links_per_comment ?? 3,
     brand_icon_path: data?.brand_icon_path ?? null,
     brand_icon_version: data?.brand_icon_version ?? 0,
+    brand_icon_dark_path: data?.brand_icon_dark_path ?? null,
     site_name: data?.site_name ?? null,
     site_description: data?.site_description ?? null,
     contact_email: data?.contact_email ?? null,
@@ -140,9 +164,12 @@ export async function getSettings(): Promise<SiteSettings> {
 // page reading settings in the same request share a single DB round-trip.
 export const getSettingsCached = cache(getSettings);
 
+// Returns the write error (or null) so callers that care can report it;
+// existing callers that ignore the result behave as before.
 export async function updateSettings(
   patch: Partial<SiteSettings>,
-): Promise<void> {
+): Promise<{ code?: string; message: string } | null> {
   const admin = createAdminClient();
-  await admin.from("site_settings").update(patch).eq("id", true);
+  const { error } = await admin.from("site_settings").update(patch).eq("id", true);
+  return error;
 }
