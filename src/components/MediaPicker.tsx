@@ -9,10 +9,12 @@ type CropPreset = { aspect: number; outWidth: number; title: string };
 // for cover / OG / inline images.
 export function MediaPicker({
   onSelect,
+  onSelectPair,
   onClose,
   crop,
 }: {
   onSelect: (url: string) => void;
+  onSelectPair?: (lightUrl: string, darkUrl: string) => void;
   onClose: () => void;
   crop?: CropPreset;
 }) {
@@ -45,6 +47,14 @@ export function MediaPicker({
               onSelect(url);
               onClose();
             }}
+            onSelectPair={
+              onSelectPair
+                ? (light, dark) => {
+                    onSelectPair(light, dark);
+                    onClose();
+                  }
+                : undefined
+            }
           />
         </div>
       </div>

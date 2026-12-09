@@ -1,5 +1,6 @@
 import { SITE_URL } from "@/lib/site.config";
 import { getSupabaseUrl } from "@/lib/supabase/env";
+import { splitThemedSrc } from "@/lib/themed-image";
 
 // Pure, dependency-light URL helpers — safe to import from client or server.
 // Images are stored as public Supabase Storage URLs; at render time we rewrite
@@ -57,18 +58,29 @@ export function bucketPathsIn(text: string): string[] {
     const start = i + PREFIX.length;
     const m = text.slice(start).match(/^[^"')\s]+/);
     if (m) {
-      // decodeURIComponent throws URIError on a malformed %-sequence (e.g. a
-      // hand-edited "...a%2.png"), which would propagate through buildPostRow
-      // and turn EVERY save of the post into a 500. Fall back to the raw
-      // path: worst case the dimension lookup misses and that one image just
-      // isn't stamped with width/height.
-      try {
-        out.push(decodeURIComponent(m[0]));
-      } catch {
-        out.push(m[0]);
-      }
+      // A light/dark pair (`light.svg#dark=dark.svg`): look up both halves.
+      const pair = splitThemedSrc(PREFIX + m[0]);
+      const raws = pair
+        ? [pair.light, pair.dark]
+            .filter((u) => u.startsWith(PREFIX))
+            .map((u) => u.slice(PREFIX.length))
+        : [m[0]];
+      for (const raw of raws) out.push(decodePath(raw));
     }
     i = start;
   }
   return out;
+}
+
+function decodePath(raw: string): string {
+  // decodeURIComponent throws URIError on a malformed %-sequence (e.g. a
+  // hand-edited "...a%2.png"), which would propagate through buildPostRow and
+  // turn EVERY save of the post into a 500. Fall back to the raw path: worst
+  // case the dimension lookup misses and that one image just isn't stamped
+  // with width/height.
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }

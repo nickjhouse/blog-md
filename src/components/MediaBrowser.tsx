@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { CoverCropper } from "@/components/CoverCropper";
 import { uploadImage } from "@/lib/upload-image";
+import { pairByName } from "@/lib/themed-image";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 
 export type MediaItem = {
@@ -22,6 +23,10 @@ type CropPreset = { aspect: number; outWidth: number; title: string };
 type Props = {
   mode: "pick" | "manage";
   onSelect?: (url: string) => void;
+  // Pick mode only: when set, the picker can also return a light/dark pair —
+  // upload two files named like `map-light.svg` + `map-dark.svg` at once, or
+  // use "Light + dark pair" to click two existing images.
+  onSelectPair?: (lightUrl: string, darkUrl: string) => void;
   // When set, uploads are cropped to this preset first (cover / OG).
   crop?: CropPreset;
 };
@@ -35,7 +40,7 @@ function formatBytes(n: number | null): string {
 
 // Shared media grid. `pick` mode selects an image (and can upload); `manage`
 // mode (the /admin/media page) adds delete + an unused-only filter.
-export function MediaBrowser({ mode, onSelect, crop }: Props) {
+export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -60,6 +65,12 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const canPair = mode === "pick" && !!onSelectPair && !crop;
+  // "Light + dark pair" picking: null = off; { light: null } = waiting for the
+  // light image; { light: item } = waiting for the dark one.
+  const [pairing, setPairing] = useState<{ light: MediaItem | null } | null>(
+    null,
+  );
 
   const loadPage = useCallback(async (nextOffset: number) => {
     setLoading(true);
@@ -107,7 +118,11 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
   }, [orphansOnly, loadOrphans, loadPage]);
 
   // Upload one file and prepend it to the grid; returns an error message or null.
-  async function putOne(file: File): Promise<string | null> {
+  // `select: false` skips the pick-mode auto-select (used by pair uploads).
+  async function putOne(
+    file: File,
+    select = true,
+  ): Promise<{ url: string; error: null } | { url: null; error: string }> {
     try {
       const { url, path } = await uploadImage(file);
       setItems((prev) => [
@@ -122,10 +137,13 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
         },
         ...prev,
       ]);
-      if (mode === "pick") onSelect?.(url);
-      return null;
+      if (mode === "pick" && select) onSelect?.(url);
+      return { url, error: null };
     } catch (e) {
-      return e instanceof Error ? e.message : "Upload failed.";
+      return {
+        url: null,
+        error: e instanceof Error ? e.message : "Upload failed.",
+      };
     }
   }
 
@@ -133,9 +151,38 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
   async function doUpload(file: File) {
     setUploading(true);
     setError(null);
-    const err = await putOne(file);
+    const { error: err } = await putOne(file);
     if (err) setError(err);
     setUploading(false);
+  }
+
+  // Pick mode with two files chosen at once: if they're named as a light/dark
+  // pair, upload both and return them together. Light first, so a failed dark
+  // upload leaves the light one in the library to retry from.
+  async function uploadPicked(files: File[]) {
+    if (files.length === 1) return onFile(files[0]);
+    const pair =
+      files.length === 2 ? pairByName(files[0].name, files[1].name) : null;
+    if (!pair) {
+      setError(
+        "Choose one image, or two named as a pair, like map-light.svg and map-dark.svg.",
+      );
+      return;
+    }
+    setUploading(true);
+    setError(null);
+    const light = await putOne(files[pair.light], false);
+    const dark = light.url ? await putOne(files[pair.dark], false) : null;
+    setUploading(false);
+    if (light.url && dark?.url) onSelectPair?.(light.url, dark.url);
+    else setError(light.error ?? dark?.error ?? "Upload failed.");
+  }
+
+  function pickItem(item: MediaItem) {
+    if (!pairing) return onSelect?.(item.url);
+    if (!pairing.light) return setPairing({ light: item });
+    if (pairing.light.path === item.path) return setPairing({ light: null });
+    onSelectPair?.(pairing.light.url, item.url);
   }
 
   // Multi-file path (Media Library only). Sequential so the canvas downscale in
@@ -156,7 +203,7 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
     setBatch({ done: 0, total: images.length });
     let failed = 0;
     for (let i = 0; i < images.length; i++) {
-      if (await putOne(images[i])) failed += 1;
+      if ((await putOne(images[i])).error) failed += 1;
       setBatch({ done: i + 1, total: images.length });
     }
     setBatch(null);
@@ -311,6 +358,16 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
                 ? "Upload images"
                 : "Upload image"}
         </button>
+        {canPair ? (
+          <button
+            type="button"
+            onClick={() => setPairing((p) => (p ? null : { light: null }))}
+            aria-pressed={pairing !== null}
+            className="rounded-md border border-(--border-strong) px-3 py-1.5 text-sm"
+          >
+            {pairing ? "Cancel pair" : "Light + dark pair"}
+          </button>
+        ) : null}
         {mode === "manage" ? (
           <>
             <span className="text-sm text-(--muted)">
@@ -341,12 +398,13 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
           ref={fileRef}
           type="file"
           accept="image/*"
-          multiple={mode === "manage"}
+          multiple={mode === "manage" || canPair}
           hidden
           onChange={(e) => {
             const files = e.target.files;
             if (files && files.length) {
               if (mode === "manage") uploadMany(Array.from(files));
+              else if (canPair) uploadPicked(Array.from(files));
               else onFile(files[0]);
             }
             e.target.value = "";
@@ -354,6 +412,15 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
         />
       </div>
 
+      {canPair ? (
+        <p className="mt-2 text-xs text-(--muted)">
+          {pairing
+            ? pairing.light
+              ? "Now click the dark-mode version."
+              : "Click the light-mode version first."
+            : "For a light/dark pair, upload both files together (named like map-light.svg and map-dark.svg), or use Light + dark pair."}
+        </p>
+      ) : null}
       {error ? (
         <p className="mt-3 text-sm text-(--danger)">{error}</p>
       ) : null}
@@ -403,7 +470,8 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
           <div
             key={item.path}
             className={`relative overflow-hidden rounded-md border ${
-              mode === "manage" && selecting && selected.has(item.path)
+              (mode === "manage" && selecting && selected.has(item.path)) ||
+              pairing?.light?.path === item.path
                 ? "border-(--accent) ring-1 ring-(--accent)"
                 : "border-(--border)"
             }`}
@@ -419,10 +487,15 @@ export function MediaBrowser({ mode, onSelect, crop }: Props) {
                 />
               </label>
             ) : null}
+            {pairing?.light?.path === item.path ? (
+              <span className="absolute left-1.5 top-1.5 z-10 rounded-sm bg-black/65 px-1.5 py-0.5 text-xs text-white">
+                Light
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => {
-                if (mode === "pick") onSelect?.(item.url);
+                if (mode === "pick") pickItem(item);
                 else if (selecting) toggleOne(item.path);
               }}
               className={`block w-full ${
