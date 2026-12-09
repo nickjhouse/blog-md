@@ -647,7 +647,7 @@ export function MediaBrowser({
               </label>
             ) : null}
             {multi && pickOf(item) !== -1 ? (
-              <span className="absolute left-1.5 top-1.5 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-(--accent) px-1.5 text-xs font-medium text-white">
+              <span className="absolute left-1.5 top-1.5 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-(--button-bg) px-1.5 text-xs font-medium text-(--button-fg)">
                 {pickOf(item) + 1}
                 {picks[pickOf(item)].dark === item.url
                   ? " · Dark"
