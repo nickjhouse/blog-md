@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 // NO database / Supabase work and triggers no ISR, so it can be polled
 // frequently without adding load — it only confirms the Worker is up and
 // serving requests. It's also excluded from the session-refresh proxy (see
-// the matcher in src/proxy.ts). Point your uptime monitor here instead of
+// the matcher in src/middleware.ts). Point your uptime monitor here instead of
 // the homepage, which is a heavy ISR + DB page.
 export const dynamic = "force-dynamic";
 

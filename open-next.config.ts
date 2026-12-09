@@ -27,7 +27,7 @@ import d1NextTagCache from "@opennextjs/cloudflare/overrides/tag-cache/d1-next-t
 //    on-demand revalidatePath/revalidateTag.
 //  - enableCacheInterception: serve cached ISR pages from the routing layer
 //    without entering the Next server — direct CPU savings on the Workers free
-//    tier. Safe here: interception runs AFTER the proxy/middleware (verified in
+//    tier. Safe here: interception runs AFTER middleware (verified in
 //    @opennextjs/aws routingHandler), so the Supabase session refresh still
 //    executes; cached pages are cookieless by design; no PPR in use.
 export default defineCloudflareConfig({

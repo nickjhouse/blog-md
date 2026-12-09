@@ -36,7 +36,7 @@ export async function createClient(): Promise<SupabaseClient<Database>> {
             );
           } catch {
             // Called from a Server Component where cookies are read-only.
-            // Safe to ignore when the proxy refreshes the session.
+            // Safe to ignore when middleware refreshes the session.
           }
         },
       },

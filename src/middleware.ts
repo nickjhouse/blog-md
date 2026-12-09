@@ -47,12 +47,16 @@ function isCrossSiteMutation(request: NextRequest): boolean {
 // valid session. No-ops gracefully until Supabase env vars are configured, so
 // the scaffold runs locally before you create your Supabase project.
 //
-// Next 16 `proxy.ts` convention (formerly middleware.ts). A proxy always runs
-// on the Node.js runtime; @opennextjs/cloudflare bundles it for workerd as
-// "Node.js middleware" (flagged experimental by the adapter, and it logs a
-// warning at build time). It still runs in OpenNext's routing layer, before
-// cache interception (see open-next.config.ts).
-export async function proxy(request: NextRequest) {
+// NOTE: deliberately the `middleware.ts` convention, NOT Next 16's `proxy.ts`.
+// A proxy file always compiles for the Node.js runtime (it can't be set to
+// edge), and @opennextjs/cloudflare treats Node middleware as experimental and
+// unmaintained: it logs "Node.js middleware support is experimental in
+// cloudflare..." on every build. middleware.ts keeps the Edge runtime, which is
+// the adapter's supported path and what Next's v16 upgrade guide says to do if
+// you want to stay on edge. The cost is Next's own "middleware file convention
+// is deprecated" build notice, which is safe to ignore. Rename to proxy.ts once
+// OpenNext supports Node middleware on Cloudflare officially.
+export async function middleware(request: NextRequest) {
   if (isScannerPath(request.nextUrl.pathname)) {
     return new NextResponse("Not found", {
       status: 404,
