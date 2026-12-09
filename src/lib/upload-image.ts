@@ -1,17 +1,20 @@
 import { createClient } from "@/lib/supabase/client";
 import { MEDIA_BUCKET } from "@/lib/media-url";
 import { svgDimensions } from "@/lib/svg-size";
+import { readSvgMeta, rememberSvgMeta, type SvgMeta } from "@/lib/svg-meta";
 
 // Client-side image upload, shared by the editor and the Media Library.
 // Downscales rasters to WebP ≤maxWidth, uploads to the post-images bucket with
-// an immutable cache header, and records metadata in the media table.
+// an immutable cache header, and records metadata in the media table. For SVGs
+// it also reads the file's own <desc>/<title> and source credit (svg-meta.ts),
+// stores the text as the library item's alt, and remembers both for the editor.
 
 async function downscale(
   file: File,
   maxWidth = 1600,
   quality = 0.85,
 ): Promise<{ file: File; width: number | null; height: number | null }> {
-  if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) {
+  if (isSvg(file)) {
     // No bitmap to measure — read the size from the SVG's own attributes so
     // posts can reserve its space (no layout jump when it loads).
     const dim = svgDimensions(await file.text().catch(() => ""));
@@ -57,10 +60,19 @@ async function downscale(
   }
 }
 
-export type Uploaded = { url: string; path: string };
+export type Uploaded = { url: string; path: string; alt: string | null };
+
+function isSvg(file: File): boolean {
+  return file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+}
 
 export async function uploadImage(file: File): Promise<Uploaded> {
   const supabase = createClient();
+  // Read before anything else touches the file: the raw text still has its
+  // <metadata> block.
+  const meta: SvgMeta | null = isSvg(file)
+    ? readSvgMeta(await file.text().catch(() => ""))
+    : null;
   const { file: optimized, width, height } = await downscale(file);
   const ext = optimized.name.includes(".")
     ? optimized.name.split(".").pop()
@@ -86,8 +98,10 @@ export async function uploadImage(file: File): Promise<Uploaded> {
       content_type: optimized.type,
       width,
       height,
+      alt: meta?.alt || null,
     }),
   }).catch(() => {});
 
-  return { url: data.publicUrl, path };
+  if (meta) rememberSvgMeta(data.publicUrl, meta);
+  return { url: data.publicUrl, path, alt: meta?.alt || null };
 }

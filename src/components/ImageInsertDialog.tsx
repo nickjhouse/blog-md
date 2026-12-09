@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useModalA11y } from "@/lib/use-modal-a11y";
+import { isSvgUrl, loadSvgMeta, type SvgMeta } from "@/lib/svg-meta";
 import {
   galleryMarkdown,
   imageMarkdown,
@@ -12,6 +14,11 @@ import {
 // insert the Markdown. Galleries can also be reordered, trimmed, extended and
 // given light/dark versions per image. The Markdown it writes is standard (see
 // src/lib/image-figures.ts), so authors can edit it by hand afterwards.
+//
+// SVGs describe themselves: alt text is pre-filled from the file's <desc> (or
+// <title>), and a source credit in its metadata is offered behind a checkbox,
+// off by default (src/lib/svg-meta.ts). For a light/dark pair, the light file's
+// values are used.
 
 export type InsertDraft = { kind: "image" | "gallery"; items: ImageSpec[] };
 
@@ -38,6 +45,29 @@ export function ImageInsertDialog({
   const dialogRef = useModalA11y(true, onClose);
   const { kind, items } = draft;
   const gallery = kind === "gallery";
+
+  // Metadata read from each SVG, by its (light) URL. Looked up once per URL, so
+  // clearing a pre-filled alt doesn't bring it back.
+  const [fileMeta, setFileMeta] = useState<Record<string, SvgMeta>>({});
+  const looked = useRef(new Set<string>());
+  const latest = useRef({ items, onChange });
+  useEffect(() => {
+    latest.current = { items, onChange };
+  });
+  useEffect(() => {
+    for (const it of items) {
+      const url = it.url;
+      if (looked.current.has(url) || !isSvgUrl(url)) continue;
+      looked.current.add(url);
+      loadSvgMeta(url).then((meta) => {
+        if (!meta || (!meta.alt && !meta.credit)) return;
+        setFileMeta((m) => ({ ...m, [url]: meta }));
+        const { items: now, onChange: change } = latest.current;
+        if (meta.alt && now.some((x) => x.url === url && !x.alt))
+          change(now.map((x) => (x.url === url && !x.alt ? { ...x, alt: meta.alt } : x)));
+      });
+    }
+  }, [items]);
 
   const update = (i: number, patch: Partial<ImageSpec>) =>
     onChange(items.map((it, j) => (j === i ? { ...it, ...patch } : it)));
@@ -82,7 +112,7 @@ export function ImageInsertDialog({
         <p className="mt-1 text-xs text-(--muted)">
           Alt text describes the image for screen readers. The caption shows
           under the image, and
-          the credit shows smaller beside it. A plain name in Credit is shown as “Photo: Name”. All three are optional.
+          the credit shows smaller under it. A plain name in Credit is shown as “Photo: Name”. All three are optional.
         </p>
 
         <ol className="mt-4 space-y-4">
@@ -123,6 +153,11 @@ export function ImageInsertDialog({
                     aria-label={`Alt text for image ${i + 1}`}
                   />
                 </label>
+                {it.alt && it.alt === fileMeta[it.url]?.alt ? (
+                  <p className="pl-16 text-xs text-(--muted)">
+                    Filled in from the SVG’s description. Edit as needed.
+                  </p>
+                ) : null}
                 <label className="flex items-center gap-2">
                   <span className="w-14 shrink-0 text-xs text-(--muted)">Caption</span>
                   <input
@@ -143,6 +178,21 @@ export function ImageInsertDialog({
                     aria-label={`Photo credit for image ${i + 1}`}
                   />
                 </label>
+                {fileMeta[it.url]?.credit ? (
+                  <label className="flex items-start gap-2 pl-16 text-xs text-(--muted)">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={it.credit === fileMeta[it.url].credit}
+                      onChange={(e) =>
+                        update(i, { credit: e.target.checked ? fileMeta[it.url].credit : "" })
+                      }
+                    />
+                    <span>
+                      Use the credit from the file: “{fileMeta[it.url].credit}”
+                    </span>
+                  </label>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-1">
                   {it.dark ? (
                     <button
