@@ -55,6 +55,7 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
+      data-theme-toggle=""
       onClick={toggle}
       aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
       className="text-(--muted) hover:text-(--foreground)"
