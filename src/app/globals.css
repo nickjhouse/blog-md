@@ -296,11 +296,15 @@ select:focus-visible {
 /* Galleries — `:::gallery` … `:::`: a swipe strip. One row of slides that
    scrolls sideways with scroll-snap (native swipe on phones, works without
    JavaScript), the next slide peeking in from the edge so readers can see
-   there's more. Slides keep the photo's whole shape (3:2 box, no cropping) with
+   there's more. Slides keep the photo's whole shape (a box sized to the
+   gallery's widest image, no cropping, no letterbox fill) with
    the caption under each. From 3 images up a counter + prev/next row appears
    once src/components/GalleryStrip.tsx has run (`gallery-js` on <html>).
    2 images sit side by side; 1 is a plain full-width figure. */
-.prose-content .gallery-track {
+.prose-content .gallery-track,
+/* Galleries saved before the strip (no track) until GalleryStrip upgrades them,
+   or without JavaScript. */
+.prose-content .gallery:not(:has(> .gallery-track)) {
   position: relative; /* offsetParent for the slides */
   display: flex;
   gap: 0.625rem;
@@ -324,7 +328,8 @@ select:focus-visible {
 .prose-content .gallery[data-count="1"] .gallery-item {
   flex-basis: 100%;
 }
-.prose-content .gallery[data-count="2"] .gallery-track {
+.prose-content .gallery[data-count="2"] .gallery-track,
+.prose-content .gallery[data-count="2"]:not(:has(> .gallery-track)) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   overflow: visible;
@@ -336,13 +341,12 @@ select:focus-visible {
 .prose-content .gallery img {
   width: 100%;
   height: auto;
-  aspect-ratio: 3 / 2;
+  /* Set per gallery by GalleryStrip from its widest image. */
+  aspect-ratio: var(--gallery-ratio, 3 / 2);
   object-fit: contain;
+  /* No fill: an image narrower than the box (a squarer chart among wide ones,
+     a portrait photo) just sits centred, with no grey bars beside it. */
   border-radius: 8px;
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-}
-.prose-content .gallery[data-count="2"] img {
-  aspect-ratio: 4 / 3;
 }
 .prose-content .gallery figcaption {
   text-align: left;

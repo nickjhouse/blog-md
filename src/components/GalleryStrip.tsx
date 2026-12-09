@@ -40,6 +40,61 @@ export function scrollToSlide(track: HTMLElement, index: number, smooth = true) 
   track.scrollTo({ left: el.offsetLeft, behavior: smooth ? "smooth" : "auto" });
 }
 
+// Galleries saved before the swipe strip existed are `div.gallery > figure…`
+// with no track or nav. Upgrade them in place to the current structure so old
+// posts look right without a re-save.
+function upgrade(gallery: Element) {
+  if (gallery.querySelector(":scope > .gallery-track")) return;
+  const figures = Array.from(gallery.querySelectorAll(":scope > figure"));
+  if (figures.length === 0) return;
+  const track = document.createElement("div");
+  track.className = "gallery-track";
+  figures.forEach((f) => track.appendChild(f));
+  gallery.prepend(track);
+  gallery.setAttribute("data-count", String(figures.length));
+  if (figures.length >= 3 && !gallery.querySelector(".gallery-nav")) {
+    const nav = document.createElement("div");
+    nav.className = "gallery-nav";
+    const count = document.createElement("span");
+    count.className = "gallery-count";
+    nav.appendChild(count);
+    for (const [cls, label] of [
+      ["gallery-prev", "Previous image"],
+      ["gallery-next", "Next image"],
+    ]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.setAttribute("aria-label", label);
+      nav.appendChild(b);
+    }
+    gallery.appendChild(nav);
+  }
+}
+
+// Size every slide's box to the widest image in the gallery, so a strip of
+// wide charts isn't letterboxed into a 3:2 box (CSS falls back to 3:2 until
+// the images load). Clamped so one panorama or one tall photo can't make the
+// strip absurd.
+function fitRatio(gallery: Element) {
+  let widest = 0;
+  gallery.querySelectorAll<HTMLImageElement>(".gallery-track img").forEach((img) => {
+    if (img.getClientRects().length === 0) return; // hidden half of a light/dark pair
+    if (img.naturalWidth && img.naturalHeight)
+      widest = Math.max(widest, img.naturalWidth / img.naturalHeight);
+  });
+  if (!widest) return;
+  const r = Math.min(3.5, Math.max(0.8, widest)).toFixed(3);
+  const el = gallery as HTMLElement;
+  if (el.style.getPropertyValue("--gallery-ratio") !== r) el.style.setProperty("--gallery-ratio", r);
+}
+
+function prepare(gallery: Element) {
+  upgrade(gallery);
+  fitRatio(gallery);
+  sync(gallery);
+}
+
 function sync(gallery: Element) {
   const track = gallery.querySelector<HTMLElement>(".gallery-track");
   if (!track) return;
@@ -89,13 +144,22 @@ export function GalleryStrip() {
 
     // Initial state (and for galleries that appear later, e.g. the editor's
     // live preview): set the buttons' disabled state when they first show up.
-    document.querySelectorAll(".gallery").forEach(sync);
+    document.querySelectorAll(".prose-content .gallery").forEach(prepare);
+
+    // Re-fit when a gallery image finishes loading (load doesn't bubble).
+    const onLoad = (e: Event) => {
+      const t = e.target;
+      if (!(t instanceof HTMLImageElement)) return;
+      const g = t.closest(".gallery");
+      if (g) fitRatio(g);
+    };
+    document.addEventListener("load", onLoad, true);
     const observer = new MutationObserver((records) => {
       for (const r of records)
         r.addedNodes.forEach((node) => {
           if (!(node instanceof Element)) return;
-          if (node.matches(".gallery")) sync(node);
-          node.querySelectorAll(".gallery").forEach(sync);
+          if (node.matches(".gallery")) prepare(node);
+          node.querySelectorAll(".gallery").forEach(prepare);
         });
     });
     observer.observe(document.body, { childList: true, subtree: true });
@@ -106,6 +170,7 @@ export function GalleryStrip() {
       html.classList.remove("gallery-js");
       document.removeEventListener("click", onClick);
       document.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("load", onLoad, true);
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
     };
