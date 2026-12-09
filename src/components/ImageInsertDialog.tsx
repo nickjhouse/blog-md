@@ -63,8 +63,14 @@ export function ImageInsertDialog({
         if (!meta || (!meta.alt && !meta.credit)) return;
         setFileMeta((m) => ({ ...m, [url]: meta }));
         const { items: now, onChange: change } = latest.current;
-        if (meta.alt && now.some((x) => x.url === url && !x.alt))
-          change(now.map((x) => (x.url === url && !x.alt ? { ...x, alt: meta.alt } : x)));
+        if (meta.alt && now.some((x) => x.url === url && !x.alt)) {
+          const next = now.map((x) => (x.url === url && !x.alt ? { ...x, alt: meta.alt } : x));
+          change(next);
+          // Several lookups can finish before the next render (a gallery
+          // uploads several files at once). Keep the newest list here so each
+          // fill builds on the last instead of overwriting it.
+          latest.current = { ...latest.current, items: next };
+        }
       });
     }
   }, [items]);

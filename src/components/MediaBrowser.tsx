@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 import { CoverCropper } from "@/components/CoverCropper";
 import { uploadImage } from "@/lib/upload-image";
 import { pairByName } from "@/lib/themed-image";
+import { displayName, findPartner } from "@/lib/media-name";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 
 export type MediaItem = {
@@ -246,17 +247,50 @@ export function MediaBrowser({
       setError(`${failed} of ${total} upload${total === 1 ? "" : "s"} failed.`);
   }
 
+  // The pick an item belongs to, as its light image or its dark version.
+  const pickOf = (item: MediaItem) =>
+    picks.findIndex((p) => p.url === item.url || p.dark === item.url);
+
+  // A library file's light/dark partner, matched by name ("map-light-…" and
+  // "map-dark-…"; see media-name.ts). Files from before readable names have none.
+  function partnerOf(item: MediaItem): { light: MediaItem; dark: MediaItem } | null {
+    const pair = findPartner(item.path, items.map((i) => i.path));
+    if (!pair) return null;
+    const light = items.find((i) => i.path === pair.light);
+    const dark = items.find((i) => i.path === pair.dark);
+    return light && dark ? { light, dark } : null;
+  }
+
+  // Multi-pick. Clicking a picked image (light or dark half) removes its whole
+  // entry. A file named as half of a pair brings its partner along. For other
+  // files, "Light + dark pairs" mode pairs them by hand: the first click picks
+  // the light version and the next one its dark version.
   function togglePick(item: MediaItem) {
-    setPicks((prev) =>
-      prev.some((p) => p.url === item.url)
-        ? prev.filter((p) => p.url !== item.url)
-        : [...prev, { url: item.url }],
-    );
+    if (pickOf(item) !== -1) {
+      setPicks((prev) => prev.filter((p) => p.url !== item.url && p.dark !== item.url));
+      if (pairing?.light) setPairing({ light: null });
+      return;
+    }
+    if (!pairing) {
+      const pair = partnerOf(item);
+      if (pair && pickOf(pair.light) === -1 && pickOf(pair.dark) === -1)
+        return setPicks((prev) => [...prev, { url: pair.light.url, dark: pair.dark.url }]);
+      return setPicks((prev) => [...prev, { url: item.url }]);
+    }
+    if (!pairing.light) return setPairing({ light: item });
+    if (pairing.light.path === item.path) return setPairing({ light: null });
+    const light = pairing.light.url;
+    setPicks((prev) => [...prev, { url: light, dark: item.url }]);
+    setPairing({ light: null });
   }
 
   function pickItem(item: MediaItem) {
     if (multi) return togglePick(item);
-    if (!pairing) return onSelect?.(item.url);
+    if (!pairing) {
+      const pair = canPair ? partnerOf(item) : null;
+      if (pair && onSelectPair) return onSelectPair(pair.light.url, pair.dark.url);
+      return onSelect?.(item.url);
+    }
     if (!pairing.light) return setPairing({ light: item });
     if (pairing.light.path === item.path) return setPairing({ light: null });
     onSelectPair?.(pairing.light.url, item.url);
@@ -445,6 +479,18 @@ export function MediaBrowser({
             {pairing ? "Cancel pair" : "Light + dark pair"}
           </button>
         ) : null}
+        {multi ? (
+          <button
+            type="button"
+            onClick={() => setPairing((p) => (p ? null : { light: null }))}
+            aria-pressed={pairing !== null}
+            className={`rounded-md border px-3 py-1.5 text-sm ${
+              pairing ? "border-(--accent) text-(--accent)" : "border-(--border-strong)"
+            }`}
+          >
+            {pairing ? "Done pairing" : "Light + dark pairs"}
+          </button>
+        ) : null}
         {mode === "manage" ? (
           <>
             <span className="text-sm text-(--muted)">
@@ -493,9 +539,13 @@ export function MediaBrowser({
       {multi ? (
         <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--border) bg-(--surface) px-3 py-2">
           <p className="text-xs text-(--muted)">
-            {picks.length === 0
-              ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image."
-              : `${picks.length} selected, in the order shown. Click again to remove.`}
+            {pairing
+              ? pairing.light
+                ? "Now click its dark-mode version."
+                : "Click the light-mode version of an image, then its dark-mode version."
+              : picks.length === 0
+                ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image, whether uploaded or picked here. To pair other files, use Light + dark pairs."
+                : `${picks.length} selected, in the order shown. Click again to remove.`}
           </p>
           <div className="flex items-center gap-2">
             {picks.length > 0 ? (
@@ -526,7 +576,7 @@ export function MediaBrowser({
             ? pairing.light
               ? "Now click the dark-mode version."
               : "Click the light-mode version first."
-            : "For a light/dark pair, upload both files together (named like map-light.svg and map-dark.svg), or use Light + dark pair."}
+            : "Files named like map-light.svg and map-dark.svg become a light/dark pair, whether you upload both together or pick one here. Or use Light + dark pair."}
         </p>
       ) : null}
       {error ? (
@@ -580,7 +630,7 @@ export function MediaBrowser({
             className={`relative overflow-hidden rounded-md border ${
               (mode === "manage" && selecting && selected.has(item.path)) ||
               pairing?.light?.path === item.path ||
-              (multi && picks.some((p) => p.url === item.url))
+              (multi && pickOf(item) !== -1)
                 ? "border-(--accent) ring-1 ring-(--accent)"
                 : "border-(--border)"
             }`}
@@ -596,10 +646,14 @@ export function MediaBrowser({
                 />
               </label>
             ) : null}
-            {multi && picks.some((p) => p.url === item.url) ? (
+            {multi && pickOf(item) !== -1 ? (
               <span className="absolute left-1.5 top-1.5 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-(--accent) px-1.5 text-xs font-medium text-white">
-                {picks.findIndex((p) => p.url === item.url) + 1}
-                {picks.find((p) => p.url === item.url)?.dark ? " ◐" : ""}
+                {pickOf(item) + 1}
+                {picks[pickOf(item)].dark === item.url
+                  ? " · Dark"
+                  : picks[pickOf(item)].dark
+                    ? " · Light"
+                    : ""}
               </span>
             ) : null}
             {pairing?.light?.path === item.path ? (
@@ -618,9 +672,7 @@ export function MediaBrowser({
                   ? "cursor-pointer hover:opacity-90"
                   : "cursor-default"
               }`}
-              aria-pressed={
-                multi ? picks.some((p) => p.url === item.url) : undefined
-              }
+              aria-pressed={multi ? pickOf(item) !== -1 : undefined}
               aria-label={
                 mode === "pick"
                   ? `Select ${item.path}`
@@ -639,7 +691,8 @@ export function MediaBrowser({
               />
             </button>
             <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-(--muted)">
-              <span className="truncate">
+              <span className="truncate" title={displayName(item.path) ?? undefined}>
+                {displayName(item.path) ? `${displayName(item.path)} · ` : ""}
                 {formatBytes(item.size_bytes)}
                 {" · "}
                 {item.used > 0 ? (

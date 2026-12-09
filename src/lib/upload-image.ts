@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { MEDIA_BUCKET } from "@/lib/media-url";
 import { svgDimensions } from "@/lib/svg-size";
+import { storageName } from "@/lib/media-name";
 import { readSvgMeta, rememberSvgMeta, type SvgMeta } from "@/lib/svg-meta";
 
 // Client-side image upload, shared by the editor and the Media Library.
@@ -74,10 +75,8 @@ export async function uploadImage(file: File): Promise<Uploaded> {
     ? readSvgMeta(await file.text().catch(() => ""))
     : null;
   const { file: optimized, width, height } = await downscale(file);
-  const ext = optimized.name.includes(".")
-    ? optimized.name.split(".").pop()
-    : "bin";
-  const path = `${crypto.randomUUID()}.${ext}`;
+  // Readable name + random tag, e.g. "harbour-light-3f9a2c1b.webp" (media-name.ts).
+  const path = storageName(optimized.name);
   const { error } = await supabase.storage
     .from(MEDIA_BUCKET)
     .upload(path, optimized, {
