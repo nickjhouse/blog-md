@@ -190,3 +190,10 @@ select:focus-visible {
 :root:not(.dark) .themed-dark {
   display: none;
 }
+
+/* Light/dark switch: one page-wide crossfade (see src/lib/theme-switch.ts). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+  animation-timing-function: ease;
+}
