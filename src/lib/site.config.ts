@@ -41,9 +41,18 @@ const defaults = {
   contactEmail: "contact@example.com",
 };
 
+// A trailing slash on the configured URL ("https://example.com/") would turn
+// every `${SITE_URL}/post/…` into "https://example.com//post/…" — in the
+// sitemap, RSS feed, canonical tags and share links. Strip it (and any
+// surrounding whitespace) so either spelling of the setting works.
+export function normalizeSiteUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+const merged = { ...defaults, ...localOverrides };
 export const siteConfig: Readonly<typeof defaults> = {
-  ...defaults,
-  ...localOverrides,
+  ...merged,
+  url: normalizeSiteUrl(merged.url),
 };
 
 // ---- Derived helpers (don't edit; change the values above) ----

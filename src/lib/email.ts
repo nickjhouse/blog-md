@@ -1,3 +1,5 @@
+import { SITE_URL } from "@/lib/site.config";
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -21,7 +23,7 @@ export async function notifyAdminOfComment(opts: {
   const to = process.env.NOTIFY_TO;
   if (!apiKey || !from || !to) return;
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  const siteUrl = SITE_URL;
   const subject = `${opts.pending ? "[Pending] " : ""}New comment on "${opts.postTitle}"`;
   const html = `
     <p><strong>${escapeHtml(opts.authorName)}</strong> commented on
@@ -182,7 +184,7 @@ export async function notifyCommentReply(opts: {
   const from = process.env.NOTIFY_FROM;
   if (!apiKey || !from) return;
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  const siteUrl = SITE_URL;
   const subject = `${opts.replierName} replied to your comment`;
   const html = `
     <p><strong>${escapeHtml(opts.replierName)}</strong> replied to your comment on
