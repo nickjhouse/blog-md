@@ -1,0 +1,230 @@
+"use client";
+
+import { useModalA11y } from "@/lib/use-modal-a11y";
+import {
+  galleryMarkdown,
+  imageMarkdown,
+  type ImageSpec,
+} from "@/lib/image-figures";
+
+// Step two of "Insert image" / "Insert gallery" in the post editor: after the
+// picker returns the image(s), fill in alt text, caption and photo credit, then
+// insert the Markdown. Galleries can also be reordered, trimmed, extended and
+// given light/dark versions per image. The Markdown it writes is standard (see
+// src/lib/image-figures.ts), so authors can edit it by hand afterwards.
+
+export type InsertDraft = { kind: "image" | "gallery"; items: ImageSpec[] };
+
+const input =
+  "w-full rounded-md border border-(--border) bg-transparent px-2.5 py-1.5 text-sm outline-hidden focus:border-(--border-strong)";
+const smallBtn =
+  "rounded-sm px-1.5 py-0.5 text-xs text-(--muted) hover:bg-(--hover) hover:text-(--foreground) disabled:opacity-40";
+
+export function ImageInsertDialog({
+  draft,
+  onChange,
+  onAddMore,
+  onPickDark,
+  onInsert,
+  onClose,
+}: {
+  draft: InsertDraft;
+  onChange: (items: ImageSpec[]) => void;
+  onAddMore: () => void;
+  onPickDark: (index: number) => void;
+  onInsert: (markdown: string) => void;
+  onClose: () => void;
+}) {
+  const dialogRef = useModalA11y(true, onClose);
+  const { kind, items } = draft;
+  const gallery = kind === "gallery";
+
+  const update = (i: number, patch: Partial<ImageSpec>) =>
+    onChange(items.map((it, j) => (j === i ? { ...it, ...patch } : it)));
+  const move = (i: number, d: number) => {
+    const next = [...items];
+    const [it] = next.splice(i, 1);
+    next.splice(i + d, 0, it);
+    onChange(next);
+  };
+
+  const markdown =
+    items.length === 0
+      ? ""
+      : gallery
+        ? galleryMarkdown(items)
+        : imageMarkdown(items[0]);
+
+  return (
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={gallery ? "Gallery details" : "Image details"}
+    >
+      <div className="mt-10 w-full max-w-2xl rounded-xl border border-(--border) bg-(--surface) p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium">
+            {gallery
+              ? `Gallery · ${items.length} image${items.length === 1 ? "" : "s"}`
+              : "Image details"}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-sm text-(--muted) hover:underline"
+          >
+            Cancel
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-(--muted)">
+          Alt text describes the image for screen readers. The caption shows
+          under the image{gallery ? " (in the full-screen viewer for galleries)" : ""}, and
+          the credit shows smaller beside it. All three are optional.
+        </p>
+
+        <ol className="mt-4 space-y-4">
+          {items.map((it, i) => (
+            <li
+              key={`${it.url}-${i}`}
+              className="flex gap-3 border-b border-(--border) pb-4 last:border-b-0"
+            >
+              <div className="w-24 shrink-0 space-y-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={it.url}
+                  alt=""
+                  className="aspect-square w-24 rounded-md bg-(--hover) object-cover"
+                />
+                {it.dark ? (
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={it.dark}
+                      alt=""
+                      className="aspect-square w-24 rounded-md bg-neutral-900 object-cover"
+                    />
+                    <span className="absolute left-1 top-1 rounded-sm bg-black/65 px-1 text-[10px] text-white">
+                      Dark
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <label className="flex items-center gap-2">
+                  <span className="w-14 shrink-0 text-xs text-(--muted)">Alt text</span>
+                  <input
+                    className={input}
+                    value={it.alt ?? ""}
+                    onChange={(e) => update(i, { alt: e.target.value })}
+                    placeholder="Describe the image (empty if decorative)"
+                    aria-label={`Alt text for image ${i + 1}`}
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-14 shrink-0 text-xs text-(--muted)">Caption</span>
+                  <input
+                    className={input}
+                    value={it.caption ?? ""}
+                    onChange={(e) => update(i, { caption: e.target.value })}
+                    placeholder="e.g. Monza, 1971"
+                    aria-label={`Caption for image ${i + 1}`}
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  <span className="w-14 shrink-0 text-xs text-(--muted)">Credit</span>
+                  <input
+                    className={input}
+                    value={it.credit ?? ""}
+                    onChange={(e) => update(i, { credit: e.target.value })}
+                    placeholder="e.g. Jane Doe (shown as Photo: Jane Doe)"
+                    aria-label={`Photo credit for image ${i + 1}`}
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-1">
+                  {it.dark ? (
+                    <button
+                      type="button"
+                      className={smallBtn}
+                      onClick={() => update(i, { dark: undefined })}
+                    >
+                      Remove dark version
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={smallBtn}
+                      onClick={() => onPickDark(i)}
+                    >
+                      Add dark-mode version
+                    </button>
+                  )}
+                  {gallery ? (
+                    <>
+                      <button
+                        type="button"
+                        className={smallBtn}
+                        onClick={() => move(i, -1)}
+                        disabled={i === 0}
+                        aria-label={`Move image ${i + 1} earlier`}
+                      >
+                        ↑ Earlier
+                      </button>
+                      <button
+                        type="button"
+                        className={smallBtn}
+                        onClick={() => move(i, 1)}
+                        disabled={i === items.length - 1}
+                        aria-label={`Move image ${i + 1} later`}
+                      >
+                        ↓ Later
+                      </button>
+                      <button
+                        type="button"
+                        className={`${smallBtn} text-(--danger)!`}
+                        onClick={() => onChange(items.filter((_, j) => j !== i))}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        {markdown ? (
+          <details className="mt-3 text-xs text-(--muted)">
+            <summary className="cursor-pointer select-none">Markdown</summary>
+            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-(--hover) p-2 font-mono">
+              {markdown}
+            </pre>
+          </details>
+        ) : null}
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onInsert(markdown)}
+            disabled={!markdown}
+            className="rounded-md bg-(--button-bg) px-4 py-2 text-sm font-medium text-(--button-fg) disabled:opacity-50"
+          >
+            {gallery ? "Insert gallery" : "Insert image"}
+          </button>
+          {gallery ? (
+            <button
+              type="button"
+              onClick={onAddMore}
+              className="rounded-md border border-(--border-strong) px-3 py-2 text-sm"
+            >
+              Add more images
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

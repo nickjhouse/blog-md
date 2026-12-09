@@ -29,7 +29,14 @@ type Props = {
   onSelectPair?: (lightUrl: string, darkUrl: string) => void;
   // When set, uploads are cropped to this preset first (cover / OG).
   crop?: CropPreset;
+  // Pick mode only: choose several images (a gallery). Clicking toggles an
+  // image in or out of the selection, uploads join it, and "Add" returns them
+  // in the order picked. Uploaded files named like `x-light.png` + `x-dark.png`
+  // come back as one light/dark item.
+  onSelectMany?: (items: PickedImage[]) => void;
 };
+
+export type PickedImage = { url: string; dark?: string };
 
 function formatBytes(n: number | null): string {
   if (!n) return "";
@@ -40,7 +47,13 @@ function formatBytes(n: number | null): string {
 
 // Shared media grid. `pick` mode selects an image (and can upload); `manage`
 // mode (the /admin/media page) adds delete + an unused-only filter.
-export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
+export function MediaBrowser({
+  mode,
+  onSelect,
+  onSelectPair,
+  crop,
+  onSelectMany,
+}: Props) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -65,7 +78,10 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const canPair = mode === "pick" && !!onSelectPair && !crop;
+  const multi = mode === "pick" && !!onSelectMany && !crop;
+  const canPair = mode === "pick" && !!onSelectPair && !crop && !multi;
+  // Multi-pick selection, in pick order. `dark` is set for uploaded pairs.
+  const [picks, setPicks] = useState<PickedImage[]>([]);
   // "Light + dark pair" picking: null = off; { light: null } = waiting for the
   // light image; { light: item } = waiting for the dark one.
   const [pairing, setPairing] = useState<{ light: MediaItem | null } | null>(
@@ -178,7 +194,68 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
     else setError(light.error ?? dark?.error ?? "Upload failed.");
   }
 
+  // Multi-pick upload: pair up -light/-dark files by name, upload sequentially
+  // (light before dark) with a running count, and add each result to the
+  // selection rather than closing the picker.
+  async function uploadForMulti(files: File[]) {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (images.length === 0) return;
+    const groups: { light: File; dark?: File }[] = [];
+    const used = new Set<number>();
+    images.forEach((f, i) => {
+      if (used.has(i)) return;
+      for (let j = i + 1; j < images.length; j++) {
+        if (used.has(j)) continue;
+        const pair = pairByName(f.name, images[j].name);
+        if (pair) {
+          const two = [f, images[j]];
+          groups.push({ light: two[pair.light], dark: two[pair.dark] });
+          used.add(i).add(j);
+          return;
+        }
+      }
+      used.add(i);
+      groups.push({ light: f });
+    });
+    setError(null);
+    const total = images.length;
+    let done = 0;
+    let failed = 0;
+    setBatch({ done, total });
+    for (const g of groups) {
+      const light = await putOne(g.light, false);
+      done += 1;
+      setBatch({ done, total });
+      let dark: string | undefined;
+      if (g.dark) {
+        if (light.url) {
+          const d = await putOne(g.dark, false);
+          if (d.url) dark = d.url;
+          else failed += 1;
+        } else failed += 1;
+        done += 1;
+        setBatch({ done, total });
+      }
+      if (light.url) {
+        const url = light.url;
+        setPicks((prev) => [...prev, dark ? { url, dark } : { url }]);
+      } else failed += 1;
+    }
+    setBatch(null);
+    if (failed > 0)
+      setError(`${failed} of ${total} upload${total === 1 ? "" : "s"} failed.`);
+  }
+
+  function togglePick(item: MediaItem) {
+    setPicks((prev) =>
+      prev.some((p) => p.url === item.url)
+        ? prev.filter((p) => p.url !== item.url)
+        : [...prev, { url: item.url }],
+    );
+  }
+
   function pickItem(item: MediaItem) {
+    if (multi) return togglePick(item);
     if (!pairing) return onSelect?.(item.url);
     if (!pairing.light) return setPairing({ light: item });
     if (pairing.light.path === item.path) return setPairing({ light: null });
@@ -354,7 +431,7 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
             ? `Uploading ${batch.done} of ${batch.total}…`
             : uploading
               ? "Uploading…"
-              : mode === "manage"
+              : mode === "manage" || multi
                 ? "Upload images"
                 : "Upload image"}
         </button>
@@ -398,12 +475,13 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
           ref={fileRef}
           type="file"
           accept="image/*"
-          multiple={mode === "manage" || canPair}
+          multiple={mode === "manage" || canPair || multi}
           hidden
           onChange={(e) => {
             const files = e.target.files;
             if (files && files.length) {
               if (mode === "manage") uploadMany(Array.from(files));
+              else if (multi) uploadForMulti(Array.from(files));
               else if (canPair) uploadPicked(Array.from(files));
               else onFile(files[0]);
             }
@@ -412,6 +490,36 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
         />
       </div>
 
+      {multi ? (
+        <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-(--border) bg-(--surface) px-3 py-2">
+          <p className="text-xs text-(--muted)">
+            {picks.length === 0
+              ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image."
+              : `${picks.length} selected, in the order shown. Click again to remove.`}
+          </p>
+          <div className="flex items-center gap-2">
+            {picks.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setPicks([])}
+                className="text-sm text-(--muted) hover:underline"
+              >
+                Clear
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={picks.length === 0 || batch !== null}
+              onClick={() => onSelectMany?.(picks)}
+              className="rounded-md bg-(--button-bg) px-3 py-1.5 text-sm font-medium text-(--button-fg) disabled:opacity-50"
+            >
+              {picks.length > 0
+                ? `Add ${picks.length} image${picks.length === 1 ? "" : "s"}`
+                : "Add images"}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {canPair ? (
         <p className="mt-2 text-xs text-(--muted)">
           {pairing
@@ -471,7 +579,8 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
             key={item.path}
             className={`relative overflow-hidden rounded-md border ${
               (mode === "manage" && selecting && selected.has(item.path)) ||
-              pairing?.light?.path === item.path
+              pairing?.light?.path === item.path ||
+              (multi && picks.some((p) => p.url === item.url))
                 ? "border-(--accent) ring-1 ring-(--accent)"
                 : "border-(--border)"
             }`}
@@ -486,6 +595,12 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
                   aria-label={`Select ${item.path}`}
                 />
               </label>
+            ) : null}
+            {multi && picks.some((p) => p.url === item.url) ? (
+              <span className="absolute left-1.5 top-1.5 z-10 flex h-6 min-w-6 items-center justify-center rounded-full bg-(--accent) px-1.5 text-xs font-medium text-white">
+                {picks.findIndex((p) => p.url === item.url) + 1}
+                {picks.find((p) => p.url === item.url)?.dark ? " ◐" : ""}
+              </span>
             ) : null}
             {pairing?.light?.path === item.path ? (
               <span className="absolute left-1.5 top-1.5 z-10 rounded-sm bg-black/65 px-1.5 py-0.5 text-xs text-white">
@@ -503,6 +618,9 @@ export function MediaBrowser({ mode, onSelect, onSelectPair, crop }: Props) {
                   ? "cursor-pointer hover:opacity-90"
                   : "cursor-default"
               }`}
+              aria-pressed={
+                multi ? picks.some((p) => p.url === item.url) : undefined
+              }
               aria-label={
                 mode === "pick"
                   ? `Select ${item.path}`

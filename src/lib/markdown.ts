@@ -6,6 +6,7 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import { pathFromUrl } from "@/lib/media-url";
 import { splitThemedSrc } from "@/lib/themed-image";
+import { rehypeFigures, rehypeGalleries } from "@/lib/image-figures";
 
 type HastNode = {
   type?: string;
@@ -101,6 +102,11 @@ export async function markdownToSafeHtml(
     .use(remarkGfm)
     .use(remarkRehype)
     .use(rehypeSanitize)
+    // Order matters: galleries first (they consume the `:::gallery` fences),
+    // then standalone figures/captions, then the light/dark split — which walks
+    // into the figures and tap-to-expand links these build.
+    .use(rehypeGalleries)
+    .use(rehypeFigures)
     .use(rehypeThemedImages)
     .use(rehypeLazyImages, dims)
     .use(rehypeStringify)

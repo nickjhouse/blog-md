@@ -8,6 +8,7 @@ import { SiteNav } from "@/components/SiteNav";
 import { NewsletterSignup } from "@/components/NewsletterSignup";
 import { NewsletterPrompt } from "@/components/NewsletterPrompt";
 import { ScrollToTop } from "@/components/ScrollToTop";
+import { ImageViewer } from "@/components/ImageViewer";
 import { SessionProvider } from "@/components/SessionProvider";
 import { siteConfig } from "@/lib/site.config";
 import { getSettingsCached } from "@/lib/settings";
@@ -176,6 +177,7 @@ export default async function RootLayout({
             page in the wrong theme even if the inline script's class is dropped. */}
         <ThemeManager />
         <ScrollToTop />
+        <ImageViewer />
         {/* Client session context (hydrates from /api/me). Mounted now as the
             foundation for decoupling per-user UI from the server render; nothing
             consumes it yet, so rendered output is unchanged. */}

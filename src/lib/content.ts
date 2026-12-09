@@ -9,7 +9,8 @@ export function deriveExcerpt(markdown: string, maxLen = 160): string {
   const text = markdown
     .replace(/```[\s\S]*?```/g, " ") // fenced code
     .replace(/`[^`]*`/g, " ") // inline code
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // images
+    .replace(/!\[[^\]]*\]\((?:[^)"]|"[^"]*")*\)/g, " ") // images (title may hold ")")
+    .replace(/^[^\S\n]*:::.*$/gm, " ") // gallery fences
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links -> text
     .replace(/^#{1,6}\s+/gm, "") // headings
     .replace(/^>\s?/gm, "") // blockquotes

@@ -14,7 +14,8 @@ export type FormatAction =
   | "h3"
   | "quote"
   | "ul"
-  | "ol";
+  | "ol"
+  | "table";
 
 export type Edit = {
   from: number;
@@ -134,6 +135,62 @@ function linePrefixEdit(
   return { from: lineStart, to: lineEnd, text: out, selStart: lineStart, selEnd: lineStart + out.length };
 }
 
+// Split selected text into rows of cells if it looks tabular: tab-separated
+// (pasted from a spreadsheet), or comma-separated with the same number of
+// commas on every line. Returns null otherwise.
+function parseTabular(sel: string): string[][] | null {
+  const lines = sel.split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length === 0) return null;
+  if (lines.every((l) => l.includes("\t"))) return lines.map((l) => l.split("\t"));
+  const commas = (l: string) => (l.match(/,/g) ?? []).length;
+  const n = commas(lines[0]);
+  if (lines.length >= 2 && n > 0 && lines.every((l) => commas(l) === n)) {
+    return lines.map((l) => l.split(","));
+  }
+  return null;
+}
+
+// GFM table. With a tab/comma-separated selection, converts it (first row as
+// the header). Otherwise inserts a 3×2 starter table with "Column 1" selected,
+// ready to type over. Always on its own lines with blank lines around, since a
+// table must be its own block.
+function tableEdit(value: string, start: number, end: number): Edit {
+  const sel = value.slice(start, end);
+  const parsed = sel ? parseTabular(sel) : null;
+  const rows = parsed ?? [
+    ["Column 1", "Column 2", "Column 3"],
+    ["Cell", "Cell", "Cell"],
+    ["Cell", "Cell", "Cell"],
+  ];
+  const width = Math.max(...rows.map((r) => r.length));
+  const cell = (c: string | undefined) =>
+    (c ?? "").trim().replace(/\|/g, "\\|") || " ";
+  const line = (r: string[]) =>
+    `| ${Array.from({ length: width }, (_, i) => cell(r[i])).join(" | ")} |`;
+  const table = [
+    line(rows[0]),
+    `| ${Array.from({ length: width }, () => "---").join(" | ")} |`,
+    ...rows.slice(1).map(line),
+  ].join("\n");
+
+  // Keep any non-tabular selection: put the table after it.
+  const keep = parsed ? "" : sel;
+  const head = value.slice(0, start) + keep;
+  const tail = value.slice(end);
+  const pre = !head ? "" : head.endsWith("\n\n") ? "" : head.endsWith("\n") ? "\n" : "\n\n";
+  const post = !tail ? "\n" : tail.startsWith("\n\n") ? "" : tail.startsWith("\n") ? "\n" : "\n\n";
+  const text = keep + pre + table + post;
+  const tableStart = start + keep.length + pre.length;
+  const selStart = tableStart + 2; // after "| "
+  return {
+    from: start,
+    to: end,
+    text,
+    selStart,
+    selEnd: selStart + cell(rows[0][0]).length,
+  };
+}
+
 export function formatEdit(
   action: FormatAction,
   value: string,
@@ -144,5 +201,6 @@ export function formatEdit(
   if (inline) return inlineEdit(value, start, end, inline.marker, inline.placeholder);
   if (action === "link") return linkEdit(value, start, end);
   if (action === "codeblock") return codeBlockEdit(value, start, end);
+  if (action === "table") return tableEdit(value, start, end);
   return linePrefixEdit(value, start, end, action);
 }
