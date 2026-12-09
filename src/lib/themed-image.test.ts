@@ -51,8 +51,8 @@ describe("themedImageMarkdown", () => {
 
 describe("pairByName", () => {
   it("pairs -light / -dark files regardless of order", () => {
-    const l = "f1lab-compare-map-2026-monza-qualifying-GAS-RUS-light.svg";
-    const d = "f1lab-compare-map-2026-monza-qualifying-GAS-RUS-dark.svg";
+    const l = "route-map-light.svg";
+    const d = "route-map-dark.svg";
     assert.deepEqual(pairByName(l, d), { light: 0, dark: 1 });
     assert.deepEqual(pairByName(d, l), { light: 1, dark: 0 });
     assert.deepEqual(pairByName("Map_Dark.PNG", "map_light.png"), {
@@ -69,9 +69,9 @@ describe("pairByName", () => {
 
 describe("markdown rendering of a pair", () => {
   it("emits two classed, lazy images with the shared alt text", async () => {
-    const html = await markdownToSafeHtml(`![Monza](${P}aaa.svg#dark=bbb.svg)`);
-    assert.match(html, new RegExp(`<img src="${P}aaa.svg" alt="Monza" class="themed-light" loading="lazy"`));
-    assert.match(html, new RegExp(`<img src="${P}bbb.svg" alt="Monza" class="themed-dark" loading="lazy"`));
+    const html = await markdownToSafeHtml(`![Map](${P}aaa.svg#dark=bbb.svg)`);
+    assert.match(html, new RegExp(`<img src="${P}aaa.svg" alt="Map" class="themed-light" loading="lazy"`));
+    assert.match(html, new RegExp(`<img src="${P}bbb.svg" alt="Map" class="themed-dark" loading="lazy"`));
     assert.doesNotMatch(html, /#dark=/);
   });
 

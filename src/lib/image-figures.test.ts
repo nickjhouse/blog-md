@@ -9,8 +9,8 @@ const { deriveExcerpt } = await import("@/lib/content");
 
 describe("captions and credits", () => {
   it("splits a title at the first |", () => {
-    assert.deepEqual(splitCaption("Monza, 1971 | Photo: Jane Doe"), {
-      caption: "Monza, 1971",
+    assert.deepEqual(splitCaption("The harbour at dawn | Photo: Jane Doe"), {
+      caption: "The harbour at dawn",
       credit: "Photo: Jane Doe",
     });
     assert.deepEqual(splitCaption("Just a caption"), { caption: "Just a caption", credit: "" });
@@ -18,7 +18,7 @@ describe("captions and credits", () => {
   });
 
   it("builds titles, labelling bare credits", () => {
-    assert.equal(captionTitle("Monza", "Jane Doe"), "Monza | Photo: Jane Doe");
+    assert.equal(captionTitle("Harbour", "Jane Doe"), "Harbour | Photo: Jane Doe");
     assert.equal(captionTitle("", "Image: NASA"), "| Image: NASA");
     assert.equal(captionTitle("A | B", ""), "A / B");
     assert.equal(captionTitle(" ", " "), "");
@@ -116,7 +116,7 @@ describe("galleries", () => {
 
   it("drops fences from the derived excerpt", () => {
     assert.equal(
-      deriveExcerpt('Intro.\n\n:::gallery\n![A](a.jpg "Monza (1971)")\n:::\n\nOutro.'),
+      deriveExcerpt('Intro.\n\n:::gallery\n![A](a.jpg "Harbour (2024)")\n:::\n\nOutro.'),
       "Intro. Outro.",
     );
   });
