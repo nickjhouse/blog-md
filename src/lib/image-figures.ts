@@ -163,6 +163,32 @@ function lastText(p: HastNode): HastNode | null {
 }
 const isP = (n: HastNode) => n.type === "element" && n.tagName === "p";
 
+// A gallery is a swipe strip: one row of slides that scrolls sideways (CSS
+// scroll-snap, so phones swipe natively and it works without JavaScript), with
+// the next slide peeking in from the edge. From three images up it gets a nav
+// row (counter + prev/next), which stays hidden until the GalleryStrip script
+// runs. Two images sit side by side and one is a plain figure, so neither gets
+// controls. Icons are drawn in CSS, so no SVG goes through here.
+function galleryNode(images: HastNode[]): HastNode {
+  const n = images.length;
+  const track = el(
+    "div",
+    ["gallery-track"],
+    images.map((img) => figureFor(img, "gallery-item")),
+  );
+  const kids: HastNode[] = [track];
+  if (n >= 3) {
+    kids.push(
+      el("div", ["gallery-nav"], [
+        el("span", ["gallery-count"], [{ type: "text", value: `1 / ${n}` }]),
+        el("button", ["gallery-prev"], [], { type: "button", ariaLabel: "Previous image" }),
+        el("button", ["gallery-next"], [], { type: "button", ariaLabel: "Next image" }),
+      ]),
+    );
+  }
+  return el("div", ["gallery"], kids, { dataCount: String(n) });
+}
+
 export function rehypeGalleries() {
   return (tree: HastNode) => {
     const kids = tree.children;
@@ -217,16 +243,7 @@ export function rehypeGalleries() {
       const leftovers = inline.filter(
         (n) => !isImg(n) && !isBlankText(n) && !isBr(n),
       );
-      if (images.length > 0) {
-        out.push(
-          el(
-            "div",
-            ["gallery"],
-            images.map((img) => figureFor(img, "gallery-item")),
-            { dataCount: String(images.length) },
-          ),
-        );
-      }
+      if (images.length > 0) out.push(galleryNode(images));
       // Never silently drop words someone typed inside the fences.
       if (leftovers.length > 0) out.push(el("p", null, leftovers));
       i = found;

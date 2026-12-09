@@ -293,29 +293,41 @@ select:focus-visible {
   cursor: zoom-in;
 }
 
-/* Galleries — `:::gallery` … `:::`: a tight grid of square-cropped tiles that
-   open as a set in the viewer. Captions show in the viewer; in the grid they're
-   kept for screen readers only, so the tiles line up. */
-.prose-content .gallery {
+/* Galleries — `:::gallery` … `:::`: a swipe strip. One row of slides that
+   scrolls sideways with scroll-snap (native swipe on phones, works without
+   JavaScript), the next slide peeking in from the edge so readers can see
+   there's more. Slides keep the photo's whole shape (3:2 box, no cropping) with
+   the caption under each. From 3 images up a counter + prev/next row appears
+   once src/components/GalleryStrip.tsx has run (`gallery-js` on <html>).
+   2 images sit side by side; 1 is a plain full-width figure. */
+.prose-content .gallery-track {
+  position: relative; /* offsetParent for the slides */
+  display: flex;
+  gap: 0.625rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.gallery-js .prose-content .gallery-track {
+  scrollbar-width: none;
+}
+.gallery-js .prose-content .gallery-track::-webkit-scrollbar {
+  display: none;
+}
+.prose-content .gallery-item {
+  flex: 0 0 88%;
+  min-width: 0;
+  margin: 0;
+  scroll-snap-align: start;
+}
+.prose-content .gallery[data-count="1"] .gallery-item {
+  flex-basis: 100%;
+}
+.prose-content .gallery[data-count="2"] .gallery-track {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-@media (min-width: 640px) {
-  .prose-content .gallery {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .prose-content .gallery[data-count="2"],
-  .prose-content .gallery[data-count="4"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.prose-content .gallery[data-count="1"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-.prose-content .gallery figure {
-  margin: 0;
-  min-width: 0;
+  overflow: visible;
 }
 .prose-content .gallery a.img-zoom {
   display: block;
@@ -324,21 +336,76 @@ select:focus-visible {
 .prose-content .gallery img {
   width: 100%;
   height: auto;
-  aspect-ratio: 1 / 1;
-  object-fit: cover;
-  border-radius: 6px;
+  aspect-ratio: 3 / 2;
+  object-fit: contain;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
-.prose-content .gallery[data-count="1"] img {
-  aspect-ratio: auto;
+.prose-content .gallery[data-count="2"] img {
+  aspect-ratio: 4 / 3;
 }
 .prose-content .gallery figcaption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+  text-align: left;
+  margin-top: 0.375rem;
+}
+.prose-content .gallery-nav {
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+.gallery-js .prose-content .gallery-nav {
+  display: flex;
+}
+.prose-content .gallery-count {
+  margin-right: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.prose-content .gallery-prev,
+.prose-content .gallery-next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.prose-content .gallery-prev:hover:not(:disabled),
+.prose-content .gallery-next:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.prose-content .gallery-prev:disabled,
+.prose-content .gallery-next:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.prose-content .gallery-prev:focus-visible,
+.prose-content .gallery-next:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.prose-content .gallery-prev::before,
+.prose-content .gallery-next::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: var(--chevron) center / contain no-repeat;
+  mask: var(--chevron) center / contain no-repeat;
+}
+.prose-content .gallery-prev {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 6l-6 6 6 6'/%3E%3C/svg%3E");
+}
+.prose-content .gallery-next {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
 }
 
 /* Light/dark image pairs — `![alt](light.svg#dark=dark.svg)` in a post renders

@@ -81,7 +81,7 @@ export function ImageInsertDialog({
         </div>
         <p className="mt-1 text-xs text-(--muted)">
           Alt text describes the image for screen readers. The caption shows
-          under the image{gallery ? " (in the full-screen viewer for galleries)" : ""}, and
+          under the image, and
           the credit shows smaller beside it. A plain name in Credit is shown as “Photo: Name”. All three are optional.
         </p>
 
