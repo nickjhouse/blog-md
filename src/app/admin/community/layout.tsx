@@ -25,6 +25,7 @@ export default async function CommunityLayout({
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Community</h1>
         <Link
+          prefetch={false}
           href="/admin"
           className="text-sm text-(--muted) hover:underline"
         >

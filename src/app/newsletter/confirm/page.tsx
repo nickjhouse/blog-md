@@ -68,6 +68,7 @@ export default async function ConfirmPage({
       <h1 className="font-serif text-3xl font-bold tracking-tight">{title}</h1>
       <p className="mt-3 text-(--muted)">{body}</p>
       <Link
+        prefetch={false}
         href="/"
         className="mt-6 inline-block text-sm text-(--accent) hover:underline"
       >

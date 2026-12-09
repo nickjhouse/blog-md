@@ -483,6 +483,7 @@ export function Comments({ postId, postSlug, locale }: Props) {
             ) : !viewer.displayName ? (
               <p className="mt-4 text-sm text-(--muted)">
                 <Link
+                  prefetch={false}
                   href={`/welcome?next=/post/${postSlug}`}
                   className="underline"
                 >
@@ -524,11 +525,11 @@ export function Comments({ postId, postSlug, locale }: Props) {
             )
           ) : (
             <p className="mt-4 text-sm text-(--muted)">
-              <Link href={`/login?next=/post/${postSlug}`} className="underline">
+              <Link prefetch={false} href={`/login?next=/post/${postSlug}`} className="underline">
                 Sign in
               </Link>{" "}
               or{" "}
-              <Link href="/signup" className="underline">
+              <Link prefetch={false} href="/signup" className="underline">
                 create an account
               </Link>{" "}
               to comment.

@@ -30,13 +30,14 @@ export default async function PagePreview({ params }: { params: Params }) {
           {page.enabled ? (
             <>
               {" "}
-              <Link href={`/${page.slug}`} className="underline">
+              <Link prefetch={false} href={`/${page.slug}`} className="underline">
                 View live →
               </Link>
             </>
           ) : null}
         </span>
         <Link
+          prefetch={false}
           href={`/admin/pages/${page.id}`}
           className="shrink-0 underline"
         >

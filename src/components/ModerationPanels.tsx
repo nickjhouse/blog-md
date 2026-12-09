@@ -69,7 +69,7 @@ export function ModerationPanels({ pending, reported, blocked }: Props) {
                 <div className={`text-xs ${muted}`}>
                   {c.authorName ?? "Anonymous"}
                   <span aria-hidden> · </span>
-                  <Link href={`/post/${c.postSlug}`} className="hover:underline">
+                  <Link prefetch={false} href={`/post/${c.postSlug}`} className="hover:underline">
                     {c.postTitle}
                   </Link>
                   <span aria-hidden> · </span>
@@ -121,7 +121,7 @@ export function ModerationPanels({ pending, reported, blocked }: Props) {
                 <div className={`text-xs ${muted}`}>
                   {c.authorName ?? "Anonymous"}
                   <span aria-hidden> · </span>
-                  <Link href={`/post/${c.postSlug}`} className="hover:underline">
+                  <Link prefetch={false} href={`/post/${c.postSlug}`} className="hover:underline">
                     {c.postTitle}
                   </Link>
                   <span aria-hidden> · </span>

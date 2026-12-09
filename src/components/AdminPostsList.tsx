@@ -189,6 +189,7 @@ export function AdminPostsList({ posts }: { posts: AdminPostRow[] }) {
               <div className="flex min-w-0 flex-1 items-center justify-between gap-4">
                 <div className="min-w-0">
                   <Link
+                    prefetch={false}
                     href={`/admin/edit/${post.id}`}
                     className="font-medium hover:underline"
                   >
@@ -220,13 +221,14 @@ export function AdminPostsList({ posts }: { posts: AdminPostRow[] }) {
                   post.published_at &&
                   new Date(post.published_at).getTime() <= Date.now() ? (
                     <Link
+                      prefetch={false}
                       href={`/post/${post.slug}`}
                       className="text-(--muted) hover:underline"
                     >
                       View
                     </Link>
                   ) : null}
-                  <Link href={`/admin/edit/${post.id}`} className="hover:underline">
+                  <Link prefetch={false} href={`/admin/edit/${post.id}`} className="hover:underline">
                     Edit
                   </Link>
                 </div>

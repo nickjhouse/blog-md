@@ -21,6 +21,7 @@ export function SeriesNav({
         {part ? `Part ${part} of ${total} · ` : ""}
         <Link
           href={`/series/${series.slug}`}
+          prefetch={false}
           className="text-(--accent) hover:underline"
         >
           {series.title}

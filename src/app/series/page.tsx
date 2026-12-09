@@ -28,7 +28,7 @@ export default async function SeriesIndexPage() {
               className="border-t border-(--border) py-5"
             >
               <h2 className="font-serif text-xl font-semibold tracking-tight">
-                <Link href={`/series/${s.slug}`} className="hover:underline">
+                <Link prefetch={false} href={`/series/${s.slug}`} className="hover:underline">
                   {s.title}
                 </Link>
               </h2>

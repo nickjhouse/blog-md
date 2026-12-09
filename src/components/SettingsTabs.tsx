@@ -38,6 +38,7 @@ export function SettingsTabs() {
         }
         return (
           <Link
+            prefetch={false}
             key={tab.href}
             href={tab.href}
             aria-current={active ? "page" : undefined}

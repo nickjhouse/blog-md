@@ -87,6 +87,7 @@ export function PagesAdmin({
             Content pages
           </h2>
           <Link
+            prefetch={false}
             href="/admin/pages/new"
             className="rounded-md bg-(--button-bg) px-3 py-1.5 text-sm font-medium text-(--button-fg)"
           >
@@ -107,6 +108,7 @@ export function PagesAdmin({
               >
                 <div className="min-w-0">
                   <Link
+                    prefetch={false}
                     href={`/admin/pages/${p.id}`}
                     className="text-sm font-medium hover:underline"
                   >
@@ -141,6 +143,7 @@ export function PagesAdmin({
                     Footer
                   </label>
                   <Link
+                    prefetch={false}
                     href={`/admin/pages/${p.id}`}
                     className="text-(--muted) hover:underline"
                   >

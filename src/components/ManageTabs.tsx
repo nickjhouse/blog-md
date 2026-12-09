@@ -21,6 +21,7 @@ export function ManageTabs() {
         const active = pathname.startsWith(tab.href);
         return (
           <Link
+            prefetch={false}
             key={tab.href}
             href={tab.href}
             aria-current={active ? "page" : undefined}

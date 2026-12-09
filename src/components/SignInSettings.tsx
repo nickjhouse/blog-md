@@ -66,7 +66,7 @@ export function SignInSettings({
           {!google.migrated ? (
             <>
               This setting needs a database update first.{" "}
-              <Link href="/admin/updates" className="underline">
+              <Link prefetch={false} href="/admin/updates" className="underline">
                 Update the database
               </Link>
               . Until then the button shows only when Google is enabled in Supabase.

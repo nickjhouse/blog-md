@@ -26,6 +26,7 @@ export default async function AdminAnalyticsPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Analytics</h1>
         <Link
+          prefetch={false}
           href="/admin"
           className="text-sm text-(--muted) hover:underline"
         >

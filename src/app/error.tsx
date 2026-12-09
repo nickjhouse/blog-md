@@ -45,6 +45,7 @@ export default function ErrorPage({
           Try again
         </button>
         <Link
+          prefetch={false}
           href="/"
           className="rounded-md border border-(--border-strong) px-4 py-2 text-sm hover:bg-(--hover)"
         >

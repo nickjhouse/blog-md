@@ -46,7 +46,7 @@ function renderLink(it: NavItem, onClick?: () => void) {
     );
   }
   return (
-    <Link key={it.href} href={it.href} className={linkClass} onClick={onClick}>
+    <Link prefetch={false} key={it.href} href={it.href} className={linkClass} onClick={onClick}>
       {inner}
     </Link>
   );
@@ -57,7 +57,7 @@ function renderLink(it: NavItem, onClick?: () => void) {
 function renderHub(it: NavItem) {
   return (
     <div key={it.href} className="group relative">
-      <Link href={it.href} className={`${linkClass} inline-flex items-center`}>
+      <Link prefetch={false} href={it.href} className={`${linkClass} inline-flex items-center`}>
         {it.label}
         {badge(it.badge)}
         <span aria-hidden className="ml-1 text-xs">
@@ -71,6 +71,7 @@ function renderHub(it: NavItem) {
         <div className="min-w-44 rounded-md border border-(--border) bg-(--surface) py-1 shadow-lg">
           {it.sub?.map((s) => (
             <Link
+              prefetch={false}
               key={s.href}
               href={s.href}
               className="flex items-center justify-between gap-3 whitespace-nowrap px-3 py-1.5 text-(--muted) hover:bg-(--hover) hover:text-(--foreground)"
@@ -93,6 +94,7 @@ function renderMobileItem(it: NavItem, onClose: () => void) {
   return (
     <div key={it.href} className="flex flex-col gap-2">
       <Link
+        prefetch={false}
         href={it.href}
         onClick={onClose}
         className="inline-flex items-center font-medium text-(--foreground)"
@@ -103,6 +105,7 @@ function renderMobileItem(it: NavItem, onClose: () => void) {
       <div className="flex flex-col gap-2 pl-3">
         {it.sub.map((s) => (
           <Link
+            prefetch={false}
             key={s.href}
             href={s.href}
             onClick={onClose}

@@ -18,7 +18,7 @@ export default async function SignUpPage() {
       <h1 className="text-2xl font-bold">Create account</h1>
       <p className="mt-2 text-sm text-black/60 dark:text-white/60">
         Sign up to comment on posts. Already have an account?{" "}
-        <Link href="/login" className="underline">
+        <Link prefetch={false} href="/login" className="underline">
           Sign in
         </Link>
         .
