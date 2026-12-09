@@ -145,18 +145,23 @@ export async function getSettingsStrict(): Promise<SiteSettings> {
   };
 }
 
-// Fail-safe wrapper: returns DEFAULT_SETTINGS on ANY error. This is what keeps
-// the read from throwing when the secret key is absent (e.g. build-time
-// prerendering of static pages, where createAdminClient() would otherwise
-// throw) and hardens every page against a transient settings-read failure.
-// Code defaults are the safety net, so defaulting here is consistent + safe —
-// EXCEPT for moderation-critical flags: use getSettingsStrict() where failing
-// open would be wrong (see the comment POST route).
+// Settings read used by pages and the layout.
+//
+// Defaults are returned ONLY when the database isn't configured: no secret key
+// (a build, where static pages are prerendered before any runtime secret
+// exists, or a fresh install before /setup). A real read failure on a
+// configured site is retried once and then THROWN. Returning defaults there
+// would be worse than failing: an ISR page re-rendered during a database blip
+// would be cached for hours with the default title, theme and newsletter
+// settings. When an ISR re-render throws, Next keeps serving the last good copy
+// instead. Use getSettingsStrict() where even the unconfigured fallback would
+// be wrong (see the comment POST route).
 export async function getSettings(): Promise<SiteSettings> {
+  if (!process.env.SUPABASE_SECRET_KEY) return DEFAULT_SETTINGS;
   try {
     return await getSettingsStrict();
   } catch {
-    return DEFAULT_SETTINGS;
+    return await getSettingsStrict();
   }
 }
 

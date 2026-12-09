@@ -281,14 +281,14 @@ surfacing for the first time in the Cloudflare build.
    npm run deploy        # build + deploy (run `wrangler login` first)
    ```
 
-   After the deploy, the `postdeploy` hook automatically calls
-   `/api/cron/revalidate` (via `scripts/post-deploy-revalidate.mjs`, using
-   `NEXT_PUBLIC_SITE_URL` + `CRON_SECRET` from the environment or `.env.local`).
-   This matters because pages are prerendered **at build time without DB
-   access**, so the deploy briefly serves them with the default theme/identity —
-   the hook re-renders everything with your live settings immediately. If the
-   hook is skipped (missing config), pages self-heal via ISR within ~30 minutes
-   each, or instantly after saving anything in Admin → Settings.
+   Pages are prerendered **at build time without DB access**, so a fresh
+   deploy starts out holding an empty copy of the static pages (default
+   title/theme, "No posts yet"). The Worker clears that copy by itself: before
+   the first request of a new deploy it invalidates the cached pages
+   (`/api/cron/heal-deploy`, called in-process from `worker.ts`, recorded once
+   per build in the tag-cache D1 database). Nothing to configure. The
+   `postdeploy` hook (`scripts/post-deploy-revalidate.mjs`) does the same over
+   HTTP when `CRON_SECRET` is set, and is now only a belt-and-braces extra.
 
 Size note: since September 2026 Cloudflare counts only the **uncompressed**
 Worker size, capped at **64 MiB on every plan** (the old 3 MB-compressed free
@@ -304,20 +304,10 @@ edge-cached). A media-heavy site or a cache flush can exhaust it, after which
 transformations pass through unoptimized. Usage is visible under **Images →
 Transformations** in the Cloudflare dashboard.
 
-You can also connect the repo under **Workers & Pages → Connect to Git** — it
+You can also connect the repo under **Workers & Pages → Connect to Git**, which
 detects the OpenNext setup. Git-connected builds don't run npm's `postdeploy`
-hook, so wire the revalidate step into the deploy command instead: under
-**Worker → Settings → Builds → Build configuration**, set the deploy command to
-
-```bash
-npx opennextjs-cloudflare deploy && node scripts/post-deploy-revalidate.mjs
-```
-
-and add `CRON_SECRET` (as a secret) and `NEXT_PUBLIC_SITE_URL` to the **build**
-variables on the same page (build variables are separate from the Worker's
-runtime variables). Without this, deploys still work — pages just show default
-theme/identity until ISR self-heals (~30 min per page) or an admin setting is
-saved.
+hook, and they don't need to: the Worker clears the build-time copy of the
+static pages on its own on the first request after each deploy (see step 4).
 
 ## Scheduled jobs
 
