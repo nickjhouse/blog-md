@@ -15,8 +15,9 @@ import {
 // given light/dark versions per image. The Markdown it writes is standard (see
 // src/lib/image-figures.ts), so authors can edit it by hand afterwards.
 //
-// SVGs describe themselves: alt text is pre-filled from the file's <desc> (or
-// <title>), and a source credit in its metadata is offered behind a checkbox,
+// SVGs describe themselves: alt text is pre-filled from the file's accessibility
+// text, <desc> or <title>, the caption from dc:description in its metadata, and
+// a source credit in its metadata is offered behind a checkbox,
 // off by default (src/lib/svg-meta.ts). For a light/dark pair, the light file's
 // values are used.
 
@@ -60,11 +61,20 @@ export function ImageInsertDialog({
       if (looked.current.has(url) || !isSvgUrl(url)) continue;
       looked.current.add(url);
       loadSvgMeta(url).then((meta) => {
-        if (!meta || (!meta.alt && !meta.credit)) return;
+        if (!meta || (!meta.alt && !meta.caption && !meta.credit)) return;
         setFileMeta((m) => ({ ...m, [url]: meta }));
         const { items: now, onChange: change } = latest.current;
-        if (meta.alt && now.some((x) => x.url === url && !x.alt)) {
-          const next = now.map((x) => (x.url === url && !x.alt ? { ...x, alt: meta.alt } : x));
+        // Fill only empty fields: alt and caption, never the credit (opt-in).
+        const fill = (x: ImageSpec): ImageSpec =>
+          x.url !== url
+            ? x
+            : {
+                ...x,
+                alt: x.alt || meta.alt || x.alt,
+                caption: x.caption || meta.caption || x.caption,
+              };
+        if (now.some((x) => x.url === url && ((!x.alt && meta.alt) || (!x.caption && meta.caption)))) {
+          const next = now.map(fill);
           change(next);
           // Several lookups can finish before the next render (a gallery
           // uploads several files at once). Keep the newest list here so each
@@ -174,6 +184,11 @@ export function ImageInsertDialog({
                     aria-label={`Caption for image ${i + 1}`}
                   />
                 </label>
+                {it.caption && it.caption === fileMeta[it.url]?.caption ? (
+                  <p className="pl-16 text-xs text-(--muted)">
+                    Filled in from the SVG’s metadata. Edit as needed.
+                  </p>
+                ) : null}
                 <label className="flex items-center gap-2">
                   <span className="w-14 shrink-0 text-xs text-(--muted)">Credit</span>
                   <input

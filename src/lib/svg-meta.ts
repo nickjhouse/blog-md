@@ -1,9 +1,15 @@
 // Accessible text and source credit read from an SVG's own metadata, used to
 // pre-fill the editor's image details when an SVG is uploaded or picked.
 //
-//   alt text ← <desc>, or <title> when there is no <desc>
-//   credit   ← <dc:source> inside <metadata> (offered behind an opt-in checkbox;
-//              <dc:creator> is ignored)
+//   alt text ← Iptc4xmpCore:AltTextAccessibility in <metadata>, else <desc>,
+//              else <title>
+//   caption  ← dc:description inside <metadata>
+//   credit   ← dc:source inside <metadata> (offered behind an opt-in checkbox;
+//              dc:creator is ignored)
+//
+// XMP keeps text fields in a language container (rdf:Alt > rdf:li xml:lang=…):
+// the xml:lang="x-default" entry is used if there is one, otherwise the first.
+// Plain text directly inside the element works too.
 //
 // This reads the raw file text, before any sanitizing: cleaners such as
 // stripEditorCruft() in svg-sanitize.ts drop <metadata> entirely. Everything
@@ -16,8 +22,9 @@
 
 export const SVG_ALT_MAX = 300;
 export const SVG_CREDIT_MAX = 200;
+export const SVG_CAPTION_MAX = 300;
 
-export type SvgMeta = { alt: string; credit: string };
+export type SvgMeta = { alt: string; caption: string; credit: string };
 
 const ENTITIES: Record<string, string> = {
   amp: "&",
@@ -70,15 +77,30 @@ function firstElement(svg: string, name: string, prefixed = false): string {
   return m?.[2] ?? "";
 }
 
+// Inner text of an XMP element given by its exact qualified name (case
+// matters: dc:description is not rdf:Description). When it holds a language
+// container, pick the x-default entry, else the first.
+function xmpText(metadata: string, qname: string): string {
+  const q = qname.replace(/[.]/g, "\\.");
+  const m = new RegExp(`<(${q})\\b[^>]*?(?:/>|>([\\s\\S]*?)</\\1\\s*>)`).exec(metadata);
+  const inner = m?.[2] ?? "";
+  const items = [...inner.matchAll(/<rdf:li\b([^>]*)>([\s\S]*?)<\/rdf:li\s*>/g)];
+  if (items.length === 0) return inner;
+  const def = items.find((li) => /xml:lang\s*=\s*["']x-default["']/i.test(li[1]));
+  return (def ?? items[0])[2];
+}
+
 export function readSvgMeta(svgText: string): SvgMeta {
   // Comments could hide a fake <desc>; ignore them throughout.
   const svg = svgText.replace(/<!--[\s\S]*?-->/g, "");
+  const metadata = firstElement(svg, "metadata");
   const alt =
+    svgPlainText(xmpText(metadata, "Iptc4xmpCore:AltTextAccessibility"), SVG_ALT_MAX) ||
     svgPlainText(firstElement(svg, "desc"), SVG_ALT_MAX) ||
     svgPlainText(firstElement(svg, "title"), SVG_ALT_MAX);
-  const metadata = firstElement(svg, "metadata");
+  const caption = svgPlainText(xmpText(metadata, "dc:description"), SVG_CAPTION_MAX);
   const credit = metadata ? svgPlainText(firstElement(metadata, "source", true), SVG_CREDIT_MAX) : "";
-  return { alt, credit };
+  return { alt, caption, credit };
 }
 
 export function isSvgUrl(url: string): boolean {
