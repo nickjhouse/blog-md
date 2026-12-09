@@ -3,6 +3,22 @@ import { getSupabaseUrl } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
 
+// Uploaded files are stored exactly as uploaded, and an SVG can carry script.
+// In a post it's shown through <img>, where nothing runs, but opening this URL
+// directly would load it as a document on the site's origin. This policy
+// (with `sandbox`) keeps it inert: no scripts, no requests, no cookies or
+// storage. Images in posts look the same. Same value as MEDIA_CSP in
+// next.config.mjs (keep the two in sync). Set on every response, including
+// cache hits stored before this header existed.
+const MEDIA_CSP =
+  "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox";
+
+function lockDown(headers: Headers): Headers {
+  headers.set("Content-Security-Policy", MEDIA_CSP);
+  headers.set("X-Content-Type-Options", "nosniff");
+  return headers;
+}
+
 // On-domain image proxy. Re-serves public objects from the post-images bucket
 // from example.com so reads come off Cloudflare instead of Supabase egress.
 //
@@ -33,7 +49,7 @@ export async function GET(
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) {
-      const headers = new Headers(hit.headers);
+      const headers = lockDown(new Headers(hit.headers));
       headers.set("x-media-cache", "HIT");
       return new Response(hit.body, { status: hit.status, headers });
     }
@@ -51,11 +67,13 @@ export async function GET(
 
   const buf = await upstream.arrayBuffer();
   // Clean, cacheable header set — deliberately no Vary.
-  const headers = new Headers({
-    "Content-Type":
-      upstream.headers.get("Content-Type") ?? "application/octet-stream",
-    "Cache-Control": "public, max-age=31536000, immutable",
-  });
+  const headers = lockDown(
+    new Headers({
+      "Content-Type":
+        upstream.headers.get("Content-Type") ?? "application/octet-stream",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    }),
+  );
 
   if (cache) {
     // Store a copy (without the per-response x-media-cache marker).
