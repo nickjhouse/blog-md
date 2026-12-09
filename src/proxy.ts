@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
+import { isScannerPath } from "@/lib/scanner-path";
 
 type CookieToSet = { name: string; value: string; options: CookieOptions };
 
@@ -52,6 +53,13 @@ function isCrossSiteMutation(request: NextRequest): boolean {
 // warning at build time). It still runs in OpenNext's routing layer, before
 // cache interception (see open-next.config.ts).
 export async function proxy(request: NextRequest) {
+  if (isScannerPath(request.nextUrl.pathname)) {
+    return new NextResponse("Not found", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+
   if (isCrossSiteMutation(request)) {
     return NextResponse.json({ error: "Cross-site request rejected." }, { status: 403 });
   }
