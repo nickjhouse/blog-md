@@ -2,6 +2,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MEDIA_BUCKET, pathFromUrl } from "@/lib/media-url";
 import { getSupabaseUrl } from "@/lib/supabase/env";
+import { svgDimensions } from "@/lib/svg-size";
 
 // Server-side Media Library helpers. The bucket is the source of truth for what
 // exists; the `media` table adds metadata (alt, uploader, dimensions). Usage is
@@ -150,6 +151,29 @@ export async function imageDimensions(
   for (const r of rows) {
     if (r.width && r.height) out.set(r.path, { width: r.width, height: r.height });
   }
+  // SVGs uploaded before the upload path measured them have no stored size.
+  // Read it from the file once and save it, so this post (and later ones) get
+  // width/height. Best-effort: any failure just leaves that image unsized.
+  const known = new Set(rows.map((r) => r.path));
+  const missing = unique.filter(
+    (p) => !out.has(p) && /\.svg$/i.test(p),
+  );
+  await Promise.all(
+    missing.map(async (path) => {
+      try {
+        const { data: blob } = await db.storage.from(MEDIA_BUCKET).download(path);
+        if (!blob || blob.size > 2_000_000) return;
+        const dim = svgDimensions(await blob.text());
+        if (!dim) return;
+        out.set(path, dim);
+        if (known.has(path)) {
+          await db.from("media").update(dim).eq("path", path);
+        }
+      } catch {
+        // leave unsized
+      }
+    }),
+  );
   return out;
 }
 

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { MEDIA_BUCKET } from "@/lib/media-url";
+import { svgDimensions } from "@/lib/svg-size";
 
 // Client-side image upload, shared by the editor and the Media Library.
 // Downscales rasters to WebP ≤maxWidth, uploads to the post-images bucket with
@@ -10,6 +11,12 @@ async function downscale(
   maxWidth = 1600,
   quality = 0.85,
 ): Promise<{ file: File; width: number | null; height: number | null }> {
+  if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) {
+    // No bitmap to measure — read the size from the SVG's own attributes so
+    // posts can reserve its space (no layout jump when it loads).
+    const dim = svgDimensions(await file.text().catch(() => ""));
+    return { file, width: dim?.width ?? null, height: dim?.height ?? null };
+  }
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
     return { file, width: null, height: null };
   }

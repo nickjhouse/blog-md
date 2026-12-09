@@ -100,3 +100,24 @@ describe("bucketPathsIn with pairs", () => {
     ]);
   });
 });
+
+const { svgDimensions } = await import("@/lib/svg-size");
+
+describe("svgDimensions", () => {
+  it("reads numeric width/height", () => {
+    assert.deepEqual(
+      svgDimensions('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="1000" height="776" viewBox="0 0 10 10">'),
+      { width: 1000, height: 776 },
+    );
+  });
+  it("falls back to the viewBox for relative sizes", () => {
+    assert.deepEqual(
+      svgDimensions('<svg width="100%" viewBox="0 0 640.4 480">'),
+      { width: 640, height: 480 },
+    );
+  });
+  it("returns null with nothing usable", () => {
+    assert.equal(svgDimensions('<svg width="100%">'), null);
+    assert.equal(svgDimensions("not an svg"), null);
+  });
+});
