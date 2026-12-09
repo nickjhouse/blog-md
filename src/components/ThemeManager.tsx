@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
+import { switchTheme } from "@/lib/theme-switch";
 
 // Re-assert the stored theme on the <html> element. The inline <body> script
 // handles the very first paint, but the not-found / error renders don't reliably
@@ -77,7 +78,8 @@ export function ThemeManager() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => {
       try {
-        if (!localStorage.getItem("theme")) applyStoredTheme();
+        if (!localStorage.getItem("theme"))
+          switchTheme(applyStoredTheme);
       } catch {
         // ignore
       }

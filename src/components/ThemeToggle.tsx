@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { switchTheme } from "@/lib/theme-switch";
 
 // The active theme lives on <html class="dark">. Read it reactively via
 // useSyncExternalStore (a MutationObserver on the class attribute) so the button
@@ -26,12 +27,16 @@ export function ThemeToggle() {
     const next = !dark;
     // Mutate the DOM; the MutationObserver above re-reads the snapshot and
     // re-renders this button. No setState needed.
-    document.documentElement.classList.toggle("dark", next);
-    // Keep the inline color-scheme in sync too. The boot script sets it inline,
-    // which overrides the `.dark { color-scheme }` CSS rule — so native controls
-    // (checkboxes, scrollbars) would otherwise stay on the old theme until a
-    // navigation re-ran ThemeManager.
-    document.documentElement.style.colorScheme = next ? "dark" : "light";
+    // switchTheme crossfades the whole page as one, so hover-fading elements
+    // don't trail the rest of the page.
+    switchTheme(() => {
+      document.documentElement.classList.toggle("dark", next);
+      // Keep the inline color-scheme in sync too. The boot script sets it
+      // inline, which overrides the `.dark { color-scheme }` CSS rule — so
+      // native controls (checkboxes, scrollbars) would otherwise stay on the
+      // old theme until a navigation re-ran ThemeManager.
+      document.documentElement.style.colorScheme = next ? "dark" : "light";
+    });
     // Only remember a choice that differs from the device setting. Toggling
     // back to match the device clears it, so the site goes back to following
     // the device (including later OS light/dark switches) instead of being
