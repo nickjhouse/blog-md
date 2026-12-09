@@ -67,10 +67,17 @@ function blogMdVersion() {
   }
 }
 
+// Kept on process.env so every time Next re-reads this config during one build
+// (it can load it in more than one process) the same id comes back.
+const BUILD_ID = (process.env.BLOG_MD_BUILD_ID ||= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: {
     BLOG_MD_VERSION: blogMdVersion(),
+    // Unique per build. The post-deploy heal (src/app/api/cron/heal-deploy)
+    // uses it to tell a fresh deploy from one it has already healed.
+    BLOG_MD_BUILD_ID: BUILD_ID,
   },
   images: {
     // Allow images served from Supabase Storage. Replace <project-ref> via env at runtime if needed.

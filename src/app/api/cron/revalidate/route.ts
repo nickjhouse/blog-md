@@ -13,8 +13,8 @@ export const dynamic = "force-dynamic";
 // static pages regress after a deploy. Calling this right after deploying
 // (scripts/post-deploy-revalidate.mjs, npm "postdeploy" hook) invalidates the
 // whole layout so each page re-renders with live data on its next visit.
-// Without it, pages self-heal one at a time, up to `revalidate` (30 min for
-// the home page) after their first post-deploy hit.
+// The Worker now does this by itself on the first request after each deploy
+// (see ../heal-deploy/route.ts), so this endpoint is an optional extra.
 export async function POST(req: NextRequest) {
   if (!(await authorizedCron(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -78,13 +78,68 @@ async function runJob(job: CronJob, env: unknown, ctx: Ctx): Promise<void> {
   console.log(`[cron] ${job}: ${res.status} ${body}`);
 }
 
+// Post-deploy cache heal (see src/app/api/cron/heal-deploy/route.ts). Builds
+// prerender the static pages as an empty blog, because no Supabase secret
+// exists at build time. Before this isolate serves its first request, ask the
+// app to invalidate those pages if this build hasn't been healed yet. Only the
+// first isolate of a new deploy actually invalidates anything; for every other
+// isolate it's one D1 write that changes nothing. Capped at HEAL_WAIT_MS so a
+// slow database can't hold up visitors, and it never fails a request.
+const HEAL_WAIT_MS = 1500;
+const HEAL_RETRY_MS = 60_000;
+let healDone = false;
+let healing: Promise<void> | null = null;
+let healRetryAt = 0;
+
+async function healDeploy(env: unknown, ctx: Ctx): Promise<void> {
+  const res = await app.fetch(
+    new Request("https://cron.internal/api/cron/heal-deploy", {
+      method: "POST",
+      headers: { [INTERNAL_CRON_HEADER]: internalCronToken() },
+    }),
+    withSelfReference(env, ctx),
+    ctx,
+  );
+  const body = (await res.text()).slice(0, 300);
+  if (!res.ok) throw new Error(`[heal-deploy] ${res.status} ${body}`);
+}
+
+function healOnce(env: unknown, ctx: Ctx): Promise<void> | void {
+  if (healDone || (!healing && Date.now() < healRetryAt)) return;
+  if (!healing) {
+    healing = healDeploy(env, ctx).then(
+      () => {
+        healDone = true;
+      },
+      (err) => {
+        console.error(err);
+        healRetryAt = Date.now() + HEAL_RETRY_MS; // don't retry on every request
+      },
+    ).finally(() => {
+      healing = null;
+    });
+  }
+  const p = healing;
+  ctx.waitUntil(p);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<void>((r) => {
+      timer = setTimeout(r, HEAL_WAIT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const worker = {
-  fetch(req: Request, env: unknown, ctx: Ctx) {
+  async fetch(req: Request, env: unknown, ctx: Ctx) {
+    await healOnce(env, ctx);
     return app.fetch(req, withSelfReference(env, ctx), ctx);
   },
 
   async scheduled(controller: ScheduledController, env: unknown, ctx: Ctx) {
     const jobs = jobsFor(new Date(controller.scheduledTime));
+    // Backstop for the post-deploy heal, in case no visitor has arrived yet.
+    await healOnce(env, ctx);
     const results = await Promise.allSettled(jobs.map((j) => runJob(j, env, ctx)));
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
     for (const f of failed) console.error(f.reason);
