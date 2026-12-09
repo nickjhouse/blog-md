@@ -181,6 +181,41 @@ select:focus-visible {
   border-radius: 8px;
 }
 
+/* Tables (GitHub-style Markdown tables). Wide tables scroll sideways inside
+   the column instead of stretching the page on phones. */
+.prose-content table {
+  display: block;
+  max-width: 100%;
+  width: max-content;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.prose-content th,
+.prose-content td {
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-content th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+.prose-content tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--foreground) 2.5%, transparent);
+}
+.prose-content th[align="center"],
+.prose-content td[align="center"] {
+  text-align: center;
+}
+.prose-content th[align="right"],
+.prose-content td[align="right"] {
+  text-align: right;
+}
+
 /* Figures: a standalone image, with an optional caption and photo credit from
    its Markdown title — `![alt](src "Caption | Photo: Name")` (see
    src/lib/image-figures.ts). */
