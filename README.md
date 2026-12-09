@@ -10,6 +10,7 @@ The defaults here are generic, so you can fork, rebrand, and deploy your own.
 ## Features
 
 - **Authoring** — Markdown editor with live preview, image uploads, cover images, drafts, and scheduled publishing
+- **Images** — captions and photo credits, light/dark image pairs, galleries, and tap-to-expand with zoom (see below)
 - **Taxonomy** — categories, tags, and multi-post series
 - **Comments** — Google / email sign-in, replies, reactions, bookmarks
 - **Moderation** — approval queue, comment reports, user blocking, banned-term filters
@@ -18,6 +19,26 @@ The defaults here are generic, so you can fork, rebrand, and deploy your own.
 - **Theming** — in-admin color editor (light/dark) with export / import and save-as-default
 - **SEO** — sitemap, RSS, JSON-LD, OpenGraph, and on-domain brand / OG images
 - **Ops** — scheduled DB backups to R2, error alerting, optional Cloudflare Web Analytics
+
+
+### Images in posts
+
+Use **Insert image** or **Insert gallery** above the editor, or write the Markdown by hand:
+
+```md
+![Alt text](photo.jpg "Monza, 1971 | Photo: Jane Doe")
+
+:::gallery
+![First](a.jpg "Caption one")
+![Second](b.jpg "| Image: NASA")
+:::
+```
+
+- The quoted title is the **caption**; anything after `|` is the **credit**, shown smaller and muted.
+- `:::gallery` … `:::` shows the images as a grid; readers tap through them full screen. Outside this site the fences are plain text and the images still show.
+- Add `#dark=other-file.svg` after an image URL for a version shown in dark mode.
+- Readers can tap any post image to open it full screen and pinch, scroll or double-tap to zoom (useful for charts). Images you wrap in your own link keep going to that link.
+- Captions, galleries and tap-to-expand apply to a post when it's next saved; older posts still get tap-to-expand on their images straight away.
 
 ## Tech stack
 

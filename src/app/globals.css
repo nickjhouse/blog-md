@@ -181,6 +181,131 @@ select:focus-visible {
   border-radius: 8px;
 }
 
+/* Figures: a standalone image, with an optional caption and photo credit from
+   its Markdown title — `![alt](src "Caption | Photo: Name")` (see
+   src/lib/image-figures.ts). */
+.prose-content figure {
+  margin-left: 0;
+  margin-right: 0;
+}
+.prose-content figure img {
+  margin: 0 auto;
+}
+.prose-content figcaption {
+  margin-top: 0.5rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--muted);
+}
+.prose-content figcaption .credit {
+  font-size: 0.75rem;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.prose-content figcaption .credit:only-child {
+  white-space: normal;
+}
+
+/* Tap-to-expand: every body image opens in the full-screen viewer
+   (src/components/ImageViewer.tsx). The link's href is the image itself, so
+   without JavaScript a tap still opens it. A small expand badge sits in the
+   corner — on hover with a mouse, always on touch screens. */
+.prose-content a.img-zoom {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  cursor: zoom-in;
+  text-decoration: none;
+  vertical-align: bottom;
+}
+.prose-content figure > a.img-zoom {
+  display: block;
+  width: fit-content;
+  margin: 0 auto;
+}
+.prose-content a.img-zoom img {
+  display: block;
+}
+.prose-content figure > a.img-zoom::after,
+.prose-content .gallery a.img-zoom::after {
+  content: "";
+  position: absolute;
+  right: 0.5rem;
+  top: 0.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.55)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M15 3h6v6h-2V6.41l-4.29 4.3-1.42-1.42L17.59 5H15V3zM3 15h2v2.59l4.29-4.3 1.42 1.42L6.41 19H9v2H3v-6z'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
+}
+.prose-content a.img-zoom:hover::after,
+.prose-content a.img-zoom:focus-visible::after {
+  opacity: 1;
+}
+@media (hover: none) {
+  .prose-content figure > a.img-zoom::after {
+    opacity: 0.85;
+  }
+}
+/* Posts saved before figures existed: bare images still open the viewer. */
+.prose-content img:not(a img) {
+  cursor: zoom-in;
+}
+
+/* Galleries — `:::gallery` … `:::`: a tight grid of square-cropped tiles that
+   open as a set in the viewer. Captions show in the viewer; in the grid they're
+   kept for screen readers only, so the tiles line up. */
+.prose-content .gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+@media (min-width: 640px) {
+  .prose-content .gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .prose-content .gallery[data-count="2"],
+  .prose-content .gallery[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.prose-content .gallery[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.prose-content .gallery figure {
+  margin: 0;
+  min-width: 0;
+}
+.prose-content .gallery a.img-zoom {
+  display: block;
+  width: 100%;
+}
+.prose-content .gallery img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.prose-content .gallery[data-count="1"] img {
+  aspect-ratio: auto;
+}
+.prose-content .gallery figcaption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* Light/dark image pairs — `![alt](light.svg#dark=dark.svg)` in a post renders
    both (see rehypeThemedImages in src/lib/markdown.ts). Show the one matching
    the site's active theme: the `dark` class the toggle / pre-paint script puts
@@ -188,7 +313,9 @@ select:focus-visible {
    chosen. Swaps instantly on toggle. */
 .dark .themed-light,
 :root:not(.dark) .themed-dark {
-  display: none;
+  /* !important: figure/gallery rules give body images display:block with
+     higher specificity. */
+  display: none !important;
 }
 
 /* Light/dark switch: one page-wide crossfade (see src/lib/theme-switch.ts). */

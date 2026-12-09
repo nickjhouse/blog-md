@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { slugify } from "@/lib/slug";
 import { splitFrontmatter } from "@/lib/frontmatter";
 import { MediaPicker } from "@/components/MediaPicker";
+import {
+  ImageInsertDialog,
+  type InsertDraft,
+} from "@/components/ImageInsertDialog";
 import { MarkdownToolbar } from "@/components/MarkdownToolbar";
 import { renderPageTokens, PAGE_TOKENS } from "@/lib/page-tokens";
 import { RevisionHistory } from "@/components/RevisionHistory";
@@ -22,7 +26,6 @@ import {
 import type { CategoryOption, AdminPostFull } from "@/lib/posts";
 import type { SeriesOption } from "@/lib/series";
 import type { AuthorOption } from "@/lib/users";
-import { themedImageMarkdown } from "@/lib/themed-image";
 
 type Props = {
   mode: "create" | "edit";
@@ -50,7 +53,9 @@ function toLocalInput(iso: string | null | undefined): string {
 const COVER_CROP = { aspect: 2, outWidth: 1600, title: "Crop cover image (1600×800)" };
 const OG_CROP = { aspect: 1200 / 630, outWidth: 1200, title: "Crop social image (1200×630)" };
 
-type PickerTarget = "cover" | "og" | "inline";
+// "gallery" picks several images; "dark" picks the dark-mode version for one
+// image in the insert dialog (index in darkFor).
+type PickerTarget = "cover" | "og" | "inline" | "gallery" | "dark";
 
 export function PostEditor({
   mode,
@@ -113,6 +118,9 @@ export function PostEditor({
   const [error, setError] = useState<string | null>(null);
   // Which image slot the media picker is open for (null = closed).
   const [picker, setPicker] = useState<PickerTarget | null>(null);
+  // Image/gallery being set up (alt, caption, credit) before it's inserted.
+  const [insertDraft, setInsertDraft] = useState<InsertDraft | null>(null);
+  const [darkFor, setDarkFor] = useState(0);
 
   // Autosave: status indicator + a recovered snapshot pending the user's choice.
   const [saveStatus, setSaveStatus] = useState<
@@ -407,30 +415,52 @@ export function PostEditor({
     if (frontmatter.cover) setCoverImage(frontmatter.cover);
   }
 
+  // Insert a block-level snippet (a gallery) on its own lines, with a blank
+  // line before and after so Markdown treats it as a separate block.
+  function insertBlock(text: string) {
+    const el = bodyRef.current;
+    const start = el ? el.selectionStart : bodyMd.length;
+    const before = bodyMd.slice(0, start);
+    const after = bodyMd.slice(el ? el.selectionEnd : start);
+    const pre = !before ? "" : before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+    const post = !after ? "\n" : after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
+    insertAtCursor(pre + text + post);
+  }
+
   // The media picker (pick existing or upload) returns a URL for the open slot.
+  // Inline images go on to the details dialog for alt text, caption and credit.
   function onPick(url: string) {
     if (picker === "cover") setCoverImage(url);
     else if (picker === "og") setOgImage(url);
-    else if (picker === "inline") {
-      // Ask for alt text at insert time — `![](url)` accumulates alt-less
-      // images. Cancel/empty = decorative (empty alt is valid and correct
-      // for purely decorative images).
-      const alt =
-        window.prompt(
-          "Describe this image (alt text) — leave empty if decorative:",
-        ) ?? "";
-      insertAtCursor(`![${alt.trim()}](${url})`);
+    else if (picker === "inline") setInsertDraft({ kind: "image", items: [{ url }] });
+    else if (picker === "dark" && insertDraft) {
+      setInsertDraft({
+        ...insertDraft,
+        items: insertDraft.items.map((it, i) => (i === darkFor ? { ...it, dark: url } : it)),
+      });
     }
   }
 
   // Inline light/dark pair from the picker: one image line that swaps with the
   // site theme (see src/lib/themed-image.ts).
   function onPickPair(lightUrl: string, darkUrl: string) {
-    const alt =
-      window.prompt(
-        "Describe this image (alt text) — leave empty if decorative:",
-      ) ?? "";
-    insertAtCursor(themedImageMarkdown(alt.trim(), lightUrl, darkUrl));
+    setInsertDraft({ kind: "image", items: [{ url: lightUrl, dark: darkUrl }] });
+  }
+
+  // Gallery images from the multi-picker: start a gallery, or add to the one
+  // being set up.
+  function onPickMany(picked: { url: string; dark?: string }[]) {
+    setInsertDraft((d) => ({
+      kind: "gallery",
+      items: [...(d?.kind === "gallery" ? d.items : []), ...picked],
+    }));
+  }
+
+  function onInsertDraft(markdown: string) {
+    if (!insertDraft) return;
+    if (insertDraft.kind === "gallery") insertBlock(markdown);
+    else insertAtCursor(markdown);
+    setInsertDraft(null);
   }
 
   async function addCategory() {
@@ -1060,6 +1090,14 @@ export function PostEditor({
             >
               Insert image
             </button>
+            <button
+              type="button"
+              onClick={() => setPicker("gallery")}
+              className="text-black/60 hover:underline dark:text-white/60"
+              title="Add several images as a grid readers can tap through full screen"
+            >
+              Insert gallery
+            </button>
             {mode === "edit" && postId ? (
               <RevisionHistory
                 postId={postId}
@@ -1148,8 +1186,30 @@ export function PostEditor({
         />
       </div>
 
+      {insertDraft ? (
+        <ImageInsertDialog
+          draft={insertDraft}
+          onChange={(items) => setInsertDraft({ ...insertDraft, items })}
+          onAddMore={() => setPicker("gallery")}
+          onPickDark={(i) => {
+            setDarkFor(i);
+            setPicker("dark");
+          }}
+          onInsert={onInsertDraft}
+          onClose={() => setInsertDraft(null)}
+        />
+      ) : null}
+
       {picker ? (
         <MediaPicker
+          title={
+            picker === "gallery"
+              ? "Choose gallery images"
+              : picker === "dark"
+                ? "Choose the dark-mode version"
+                : undefined
+          }
+          onSelectMany={picker === "gallery" ? onPickMany : undefined}
           crop={
             picker === "cover"
               ? COVER_CROP

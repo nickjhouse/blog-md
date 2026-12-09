@@ -88,7 +88,8 @@ describe("markdown rendering of a pair", () => {
   it("leaves ordinary images alone and never lets authors set classes", async () => {
     const html = await markdownToSafeHtml(`![x](${P}a.png)\n\n<img class="themed-dark" src="${P}z.png">`);
     assert.equal((html.match(/<img/g) ?? []).length, 1);
-    assert.doesNotMatch(html, /class=/);
+    // The only classes are the figure/link ones the pipeline adds itself.
+    assert.doesNotMatch(html, /themed-|<img[^>]*class=/);
   });
 });
 
