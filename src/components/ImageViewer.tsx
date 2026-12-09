@@ -13,7 +13,8 @@ import { scrollToSlide } from "@/components/GalleryStrip";
 //   • Any body image opens on tap/click — mainly so charts whose labels are tiny
 //     in the 736px column can be read full screen.
 //   • Images in a `:::gallery` open as a set, with prev/next, arrow keys and
-//     swipe.
+//     swipe. The picture follows the finger (or mouse) while dragging, and the
+//     next one slides in from the side it came from.
 //   • Zoom: pinch, ctrl/⌘+scroll or plain scroll, double-tap/double-click, or
 //     the +/− buttons; drag to pan when zoomed.
 //
@@ -70,7 +71,13 @@ export function ImageViewer() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [index, setIndex] = useState(0);
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
+  // Horizontal offset while dragging between gallery images at 1×.
+  const [dragX, setDragX] = useState<number | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  // Direction of the last move (1 = next, -1 = previous), so the new picture
+  // slides in from that side. 0 = no animation (e.g. when opening).
+  const slideDir = useRef(0);
   // The gallery strip the viewer was opened from, so closing can leave the
   // strip on the photo the reader last looked at.
   const galleryRef = useRef<Element | null>(null);
@@ -142,11 +149,28 @@ export function ImageViewer() {
   const go = useCallback(
     (d: number) => {
       if (count < 2) return;
+      slideDir.current = d;
       setIndex((i) => (i + d + count) % count);
       setView({ s: 1, x: 0, y: 0 });
     },
     [count],
   );
+
+  // Slide the new picture in after a move. (The <img> is keyed by src, so it's
+  // a fresh element each time.)
+  useEffect(() => {
+    const d = slideDir.current;
+    slideDir.current = 0;
+    const img = imgRef.current;
+    if (!d || !img || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    img.animate(
+      [
+        { transform: `translateX(${d * 35}%)`, opacity: 0 },
+        { transform: "translateX(0)", opacity: 1 },
+      ],
+      { duration: 280, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+    );
+  }, [index]);
 
   // Zoom to scale `s`, keeping the point (px, py) — relative to the stage's
   // centre — fixed on screen.
@@ -271,6 +295,7 @@ export function ImageViewer() {
     const dy = e.clientY - g.startY;
     if (Math.abs(dx) + Math.abs(dy) > 6) g.moved = true;
     if (g.view.s > 1) setView({ s: g.view.s, x: g.view.x + dx, y: g.view.y + dy });
+    else if (count > 1 && g.moved && Math.abs(dx) > Math.abs(dy)) setDragX(dx);
   }
 
   function onPointerUp(e: React.PointerEvent) {
@@ -284,6 +309,7 @@ export function ImageViewer() {
       return;
     }
     gesture.current = null;
+    setDragX(null);
     if (!g) return;
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
@@ -362,9 +388,20 @@ export function ImageViewer() {
         }}
         style={{ cursor: view.s > 1 ? "grab" : "zoom-in" }}
       >
-        <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-6">
+        <div
+          // Keyed by image: after a swipe the new picture starts fresh at 0
+          // (and slides in), while a short drag springs back.
+          key={item.src}
+          className="absolute inset-0 flex items-center justify-center p-2 sm:p-6"
+          style={
+            dragX === null
+              ? { transition: "transform 220ms ease, opacity 220ms ease" }
+              : { transform: `translateX(${dragX}px)`, opacity: 1 - Math.min(0.5, Math.abs(dragX) / 800) }
+          }
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            ref={imgRef}
             key={item.src}
             src={item.src}
             alt={item.alt}
@@ -396,7 +433,7 @@ export function ImageViewer() {
         <div className="shrink-0 px-4 pb-4 pt-2 text-center font-sans text-sm">
           {item.caption ? <span className="text-white/90">{item.caption}</span> : null}
           {item.credit ? (
-            <span className="ml-2 text-xs text-white/60">{item.credit}</span>
+            <span className="mt-0.5 block text-xs text-white/60">{item.credit}</span>
           ) : null}
         </div>
       ) : null}
