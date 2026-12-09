@@ -36,9 +36,15 @@ function PreviewSwatch({
 export function BrandMarkEditor({
   currentUrl,
   isCustom,
+  lightBg,
+  darkBg,
 }: {
   currentUrl: string;
   isCustom: boolean;
+  /** Effective light-mode page background (theme defaults + overrides). */
+  lightBg: string;
+  /** Effective dark-mode page background (theme defaults + overrides). */
+  darkBg: string;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -115,8 +121,8 @@ export function BrandMarkEditor({
       </p>
 
       <div className="mt-5 flex flex-wrap gap-4">
-        <PreviewSwatch label="On light" bg="#ffffff" url={shown} />
-        <PreviewSwatch label="On dark" bg="#0b0a14" url={shown} />
+        <PreviewSwatch label="On light" bg={lightBg} url={shown} />
+        <PreviewSwatch label="On dark" bg={darkBg} url={shown} />
       </div>
       {previewUrl ? (
         <p className="mt-2 text-xs text-(--accent)">
