@@ -3,7 +3,7 @@
 // Captions and credits ride in the standard Markdown image title, so posts stay
 // portable (anywhere else the title is just a tooltip):
 //
-//   ![Alt text](photo.jpg "Monza, 1971 | Photo: Jane Doe")
+//   ![Alt text](photo.jpg "The harbour at dawn | Photo: Jane Doe")
 //
 // Everything before the first "|" is the caption; everything after it is the
 // credit, shown smaller and muted. A title of just "| Photo: Jane Doe" is a
