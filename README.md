@@ -35,7 +35,7 @@ Use **Insert image** or **Insert gallery** above the editor, or write the Markdo
 ```
 
 - The quoted title is the **caption**; anything after `|` is the **credit**, shown smaller and muted.
-- `:::gallery` … `:::` shows the images as a grid; readers tap through them full screen. Outside this site the fences are plain text and the images still show.
+- `:::gallery` … `:::` shows the images as a swipe strip: one row that readers swipe through, with a counter and arrows, with the next photo peeking in. Two images sit side by side. Tapping any photo opens it full screen. Outside this site the fences are plain text and the images still show.
 - Add `#dark=other-file.svg` after an image URL for a version shown in dark mode.
 - The **table** button in the toolbar inserts a starter table; select rows copied from a spreadsheet (tab- or comma-separated) first to turn them into a table.
 - Readers can tap any post image to open it full screen and pinch, scroll or double-tap to zoom (useful for charts). Images you wrap in your own link keep going to that link.

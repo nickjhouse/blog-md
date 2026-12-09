@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 import { splitCaption } from "@/lib/image-figures";
+import { scrollToSlide } from "@/components/GalleryStrip";
 
 // Full-screen image viewer for post and page bodies. Mounted once in the root
 // layout; listens for clicks on images inside `.prose-content` (the Markdown
@@ -70,7 +71,28 @@ export function ImageViewer() {
   const [index, setIndex] = useState(0);
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
   const stageRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setItems(null), []);
+  // The gallery strip the viewer was opened from, so closing can leave the
+  // strip on the photo the reader last looked at.
+  const galleryRef = useRef<Element | null>(null);
+  const indexRef = useRef(0);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+  const close = useCallback(() => {
+    const track = galleryRef.current?.querySelector<HTMLElement>(".gallery-track");
+    if (track) {
+      // After the dialog's focus restore (which would scroll the strip back to
+      // the photo that opened it): focus the photo last viewed instead, and
+      // show it.
+      const i = indexRef.current;
+      setTimeout(() => {
+        track.querySelectorAll<HTMLElement>("a.img-zoom")[i]?.focus({ preventScroll: true });
+        scrollToSlide(track, i, false);
+      }, 0);
+    }
+    galleryRef.current = null;
+    setItems(null);
+  }, []);
   const dialogRef = useModalA11y(items !== null, close);
 
   // Open on clicks inside a Markdown body.
@@ -96,6 +118,7 @@ export function ImageViewer() {
       if (!list[start]) return;
       e.preventDefault();
       const kept = list.filter((i): i is Item => i !== null);
+      galleryRef.current = gallery;
       setItems(kept);
       setIndex(kept.indexOf(list[start]!));
       setView({ s: 1, x: 0, y: 0 });

@@ -91,11 +91,23 @@ describe("galleries", () => {
     );
     assert.equal(
       html,
-      '<div class="gallery" data-count="2">' +
+      '<div class="gallery" data-count="2"><div class="gallery-track">' +
         '<figure class="gallery-item"><a class="img-zoom" href="a.jpg"><img src="a.jpg" alt="A" loading="lazy" decoding="async"></a><figcaption>Cap</figcaption></figure>' +
         '<figure class="gallery-item"><a class="img-zoom" href="b.jpg"><img src="b.jpg" alt="B" loading="lazy" decoding="async"></a></figure>' +
-        "</div>",
+        "</div></div>",
     );
+  });
+
+  it("adds a nav row (counter, prev, next) from three images up", async () => {
+    const html = await markdownToSafeHtml(":::gallery\n![A](a.jpg)\n![B](b.jpg)\n![C](c.jpg)\n:::");
+    assert.match(html, /^<div class="gallery" data-count="3"><div class="gallery-track">/);
+    assert.equal((html.match(/class="gallery-item"/g) ?? []).length, 3);
+    assert.match(
+      html,
+      /<div class="gallery-nav"><span class="gallery-count">1 \/ 3<\/span><button class="gallery-prev" type="button" aria-label="Previous image"><\/button><button class="gallery-next" type="button" aria-label="Next image"><\/button><\/div><\/div>$/,
+    );
+    const two = await markdownToSafeHtml(":::gallery\n![A](a.jpg)\n![B](b.jpg)\n:::");
+    assert.doesNotMatch(two, /gallery-nav/);
   });
 
   it("accepts blank lines between the images", async () => {
