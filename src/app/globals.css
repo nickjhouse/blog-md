@@ -180,3 +180,13 @@ select:focus-visible {
   height: auto;
   border-radius: 8px;
 }
+
+/* Light/dark image pairs — `![alt](light.svg#dark=dark.svg)` in a post renders
+   both (see rehypeThemedImages in src/lib/markdown.ts). Show the one matching
+   the site's active theme: the `dark` class the toggle / pre-paint script puts
+   on <html>, which already falls back to the OS setting when the reader hasn't
+   chosen. Swaps instantly on toggle. */
+.dark .themed-light,
+:root:not(.dark) .themed-dark {
+  display: none;
+}

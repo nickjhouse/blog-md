@@ -5,6 +5,7 @@ import remarkRehype from "remark-rehype";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeStringify from "rehype-stringify";
 import { pathFromUrl } from "@/lib/media-url";
+import { splitThemedSrc } from "@/lib/themed-image";
 
 type HastNode = {
   type?: string;
@@ -14,6 +15,51 @@ type HastNode = {
 };
 
 export type ImageDimensions = Map<string, { width: number; height: number }>;
+
+// Light/dark pairs: `![alt](light.svg#dark=dark.svg)` becomes two <img>s with
+// `themed-light` / `themed-dark` classes, and globals.css hides the one that
+// doesn't match the active theme. Both share the alt text; the hidden one is
+// display:none, so screen readers announce the image once and (being
+// loading="lazy") it isn't downloaded until a reader toggles to it. Runs AFTER
+// sanitize: sanitize has already vetted the src's scheme, and splitThemedSrc
+// only accepts an http(s) URL or a bare path for the dark half. The classes are
+// added here rather than allowed through the sanitizer, so authors still can't
+// set arbitrary classes.
+function rehypeThemedImages() {
+  return (tree: HastNode) => {
+    const walk = (node: HastNode) => {
+      if (!node.children) return;
+      const out: HastNode[] = [];
+      for (const child of node.children) {
+        const src = child.properties?.src;
+        const pair =
+          child.type === "element" && child.tagName === "img" && typeof src === "string"
+            ? splitThemedSrc(src)
+            : null;
+        if (pair) {
+          for (const [mode, url] of [
+            ["light", pair.light],
+            ["dark", pair.dark],
+          ] as const) {
+            out.push({
+              ...child,
+              properties: {
+                ...child.properties,
+                src: url,
+                className: [`themed-${mode}`],
+              },
+            });
+          }
+          continue;
+        }
+        walk(child);
+        out.push(child);
+      }
+      node.children = out;
+    };
+    walk(tree);
+  };
+}
 
 // Defer offscreen body images and decode them off the main thread, and — when
 // the image's stored dimensions are known — stamp width/height so the browser
@@ -55,6 +101,7 @@ export async function markdownToSafeHtml(
     .use(remarkGfm)
     .use(remarkRehype)
     .use(rehypeSanitize)
+    .use(rehypeThemedImages)
     .use(rehypeLazyImages, dims)
     .use(rehypeStringify)
     .process(markdown);

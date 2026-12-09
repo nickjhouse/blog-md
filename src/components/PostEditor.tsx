@@ -22,6 +22,7 @@ import {
 import type { CategoryOption, AdminPostFull } from "@/lib/posts";
 import type { SeriesOption } from "@/lib/series";
 import type { AuthorOption } from "@/lib/users";
+import { themedImageMarkdown } from "@/lib/themed-image";
 
 type Props = {
   mode: "create" | "edit";
@@ -420,6 +421,16 @@ export function PostEditor({
         ) ?? "";
       insertAtCursor(`![${alt.trim()}](${url})`);
     }
+  }
+
+  // Inline light/dark pair from the picker: one image line that swaps with the
+  // site theme (see src/lib/themed-image.ts).
+  function onPickPair(lightUrl: string, darkUrl: string) {
+    const alt =
+      window.prompt(
+        "Describe this image (alt text) — leave empty if decorative:",
+      ) ?? "";
+    insertAtCursor(themedImageMarkdown(alt.trim(), lightUrl, darkUrl));
   }
 
   async function addCategory() {
@@ -1147,6 +1158,7 @@ export function PostEditor({
                 : undefined
           }
           onSelect={onPick}
+          onSelectPair={picker === "inline" ? onPickPair : undefined}
           onClose={() => setPicker(null)}
         />
       ) : null}
