@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type DragEvent } from "react"
 import { CoverCropper } from "@/components/CoverCropper";
 import { uploadImage } from "@/lib/upload-image";
 import { pairByName } from "@/lib/themed-image";
+import { displayName, findPartner } from "@/lib/media-name";
 import { useModalA11y } from "@/lib/use-modal-a11y";
 
 export type MediaItem = {
@@ -250,18 +251,32 @@ export function MediaBrowser({
   const pickOf = (item: MediaItem) =>
     picks.findIndex((p) => p.url === item.url || p.dark === item.url);
 
+  // A library file's light/dark partner, matched by name ("map-light-…" and
+  // "map-dark-…"; see media-name.ts). Files from before readable names have none.
+  function partnerOf(item: MediaItem): { light: MediaItem; dark: MediaItem } | null {
+    const pair = findPartner(item.path, items.map((i) => i.path));
+    if (!pair) return null;
+    const light = items.find((i) => i.path === pair.light);
+    const dark = items.find((i) => i.path === pair.dark);
+    return light && dark ? { light, dark } : null;
+  }
+
   // Multi-pick. Clicking a picked image (light or dark half) removes its whole
-  // entry. With "Light + dark pairs" on, the first click picks the light
-  // version and the next one its dark version, as one gallery image. Library
-  // files are stored under random names, so pairs can't be matched by name
-  // here the way uploads are.
+  // entry. A file named as half of a pair brings its partner along. For other
+  // files, "Light + dark pairs" mode pairs them by hand: the first click picks
+  // the light version and the next one its dark version.
   function togglePick(item: MediaItem) {
     if (pickOf(item) !== -1) {
       setPicks((prev) => prev.filter((p) => p.url !== item.url && p.dark !== item.url));
       if (pairing?.light) setPairing({ light: null });
       return;
     }
-    if (!pairing) return setPicks((prev) => [...prev, { url: item.url }]);
+    if (!pairing) {
+      const pair = partnerOf(item);
+      if (pair && pickOf(pair.light) === -1 && pickOf(pair.dark) === -1)
+        return setPicks((prev) => [...prev, { url: pair.light.url, dark: pair.dark.url }]);
+      return setPicks((prev) => [...prev, { url: item.url }]);
+    }
     if (!pairing.light) return setPairing({ light: item });
     if (pairing.light.path === item.path) return setPairing({ light: null });
     const light = pairing.light.url;
@@ -271,7 +286,11 @@ export function MediaBrowser({
 
   function pickItem(item: MediaItem) {
     if (multi) return togglePick(item);
-    if (!pairing) return onSelect?.(item.url);
+    if (!pairing) {
+      const pair = canPair ? partnerOf(item) : null;
+      if (pair && onSelectPair) return onSelectPair(pair.light.url, pair.dark.url);
+      return onSelect?.(item.url);
+    }
     if (!pairing.light) return setPairing({ light: item });
     if (pairing.light.path === item.path) return setPairing({ light: null });
     onSelectPair?.(pairing.light.url, item.url);
@@ -525,7 +544,7 @@ export function MediaBrowser({
                 ? "Now click its dark-mode version."
                 : "Click the light-mode version of an image, then its dark-mode version."
               : picks.length === 0
-                ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image. For pairs already in the library, use Light + dark pairs."
+                ? "Click images to add them, or upload several at once. Files named like photo-light.png and photo-dark.png become one light/dark image, whether uploaded or picked here. To pair other files, use Light + dark pairs."
                 : `${picks.length} selected, in the order shown. Click again to remove.`}
           </p>
           <div className="flex items-center gap-2">
@@ -557,7 +576,7 @@ export function MediaBrowser({
             ? pairing.light
               ? "Now click the dark-mode version."
               : "Click the light-mode version first."
-            : "For a light/dark pair, upload both files together (named like map-light.svg and map-dark.svg), or use Light + dark pair."}
+            : "Files named like map-light.svg and map-dark.svg become a light/dark pair, whether you upload both together or pick one here. Or use Light + dark pair."}
         </p>
       ) : null}
       {error ? (
@@ -672,7 +691,8 @@ export function MediaBrowser({
               />
             </button>
             <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-(--muted)">
-              <span className="truncate">
+              <span className="truncate" title={displayName(item.path) ?? undefined}>
+                {displayName(item.path) ? `${displayName(item.path)} · ` : ""}
                 {formatBytes(item.size_bytes)}
                 {" · "}
                 {item.used > 0 ? (
