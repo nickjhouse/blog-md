@@ -81,8 +81,13 @@ export function ThemeManager() {
         // ignore
       }
     };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    // Safari < 14 only has the older addListener API.
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    mq.addListener?.(onChange);
+    return () => mq.removeListener?.(onChange);
   }, []);
   // Re-run per route: client navigation brings in a new post's images.
   useEffect(() => warmThemedImages(), [pathname]);
