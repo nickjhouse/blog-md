@@ -26,7 +26,7 @@ The defaults here are generic, so you can fork, rebrand, and deploy your own.
 Use **Insert image** or **Insert gallery** above the editor, or write the Markdown by hand:
 
 ```md
-![Alt text](photo.jpg "Monza, 1971 | Photo: Jane Doe")
+![Alt text](photo.jpg "The harbour at dawn | Photo: Jane Doe")
 
 :::gallery
 ![First](a.jpg "Caption one")

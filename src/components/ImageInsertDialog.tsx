@@ -82,7 +82,7 @@ export function ImageInsertDialog({
         <p className="mt-1 text-xs text-(--muted)">
           Alt text describes the image for screen readers. The caption shows
           under the image{gallery ? " (in the full-screen viewer for galleries)" : ""}, and
-          the credit shows smaller beside it. All three are optional.
+          the credit shows smaller beside it. A plain name in Credit is shown as “Photo: Name”. All three are optional.
         </p>
 
         <ol className="mt-4 space-y-4">
@@ -119,7 +119,7 @@ export function ImageInsertDialog({
                     className={input}
                     value={it.alt ?? ""}
                     onChange={(e) => update(i, { alt: e.target.value })}
-                    placeholder="Describe the image (empty if decorative)"
+                    placeholder="Describe the image (leave empty if decorative)"
                     aria-label={`Alt text for image ${i + 1}`}
                   />
                 </label>
@@ -129,7 +129,7 @@ export function ImageInsertDialog({
                     className={input}
                     value={it.caption ?? ""}
                     onChange={(e) => update(i, { caption: e.target.value })}
-                    placeholder="e.g. Monza, 1971"
+                    placeholder="What the reader should notice (optional)"
                     aria-label={`Caption for image ${i + 1}`}
                   />
                 </label>
@@ -139,7 +139,7 @@ export function ImageInsertDialog({
                     className={input}
                     value={it.credit ?? ""}
                     onChange={(e) => update(i, { credit: e.target.value })}
-                    placeholder="e.g. Jane Doe (shown as Photo: Jane Doe)"
+                    placeholder="Who took or owns it (optional)"
                     aria-label={`Photo credit for image ${i + 1}`}
                   />
                 </label>

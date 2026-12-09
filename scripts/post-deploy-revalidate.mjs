@@ -30,7 +30,7 @@ function loadDotEnvLocal() {
 
 loadDotEnvLocal();
 
-const site = process.env.NEXT_PUBLIC_SITE_URL;
+const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
 const secret = process.env.CRON_SECRET;
 
 if (!site || !secret) {
