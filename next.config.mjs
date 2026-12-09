@@ -55,6 +55,17 @@ const SECURITY_HEADERS = [
   },
 ];
 
+// Uploaded media (/media/…, src/app/media/[...path]/route.ts) gets a much
+// tighter policy. Post images are stored exactly as uploaded, and an SVG can
+// carry script. Shown in a post through <img>, an SVG can't run anything, but
+// opening its URL directly would load it as a document on this site's origin.
+// This policy (with `sandbox`) keeps such a file inert: no scripts, no
+// requests, no access to the site's cookies or storage. It doesn't affect how
+// images display in posts. The route sets the same header itself (keep the
+// two in sync), so cached responses carry it too.
+const MEDIA_CSP =
+  "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox";
+
 // The blog-md version this site was built from, for Admin → Updates. Written
 // by scripts/update-from-blog-md.sh with each update; absent in blog-md itself
 // and on copies that don't have automatic updates yet.
@@ -90,7 +101,14 @@ const nextConfig = {
     ],
   },
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // Listed after the site-wide entry, so this CSP replaces that one here.
+      {
+        source: "/media/:path*",
+        headers: [{ key: "Content-Security-Policy", value: MEDIA_CSP }],
+      },
+    ];
   },
   // The site feed lives at /feed.xml, but people and feed readers often guess
   // /rss.xml, /rss or /feed. Send those to the real feed instead of a slow
