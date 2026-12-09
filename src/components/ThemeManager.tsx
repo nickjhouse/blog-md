@@ -70,6 +70,20 @@ export function ThemeManager() {
   useIsomorphicLayoutEffect(() => {
     applyStoredTheme();
   }, [pathname]);
+  // With no saved choice, follow the device live: if the OS switches between
+  // light and dark while the page is open, switch with it.
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      try {
+        if (!localStorage.getItem("theme")) applyStoredTheme();
+      } catch {
+        // ignore
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   // Re-run per route: client navigation brings in a new post's images.
   useEffect(() => warmThemedImages(), [pathname]);
   return null;
