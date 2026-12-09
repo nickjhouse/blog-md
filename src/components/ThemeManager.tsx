@@ -32,36 +32,54 @@ const useIsomorphicLayoutEffect =
 
 // Light/dark image pairs in posts (see src/lib/themed-image.ts), and the nav
 // logo when a dark brand mark is set, render both images and CSS hides the
-// off-theme one. That hidden one is display:none +
-// loading="lazy", so it would only download on the reader's first toggle — a
-// visible blank/jump while it loads. Once the page has finished loading and the
-// browser is idle, switch the hidden halves to eager so they download (and
-// decode) in the background; the first toggle is then instant. Waiting for
-// `load` + idle keeps this off the critical path, so it doesn't compete with
-// the visible images or affect LCP.
+// off-theme one. The hidden one is display:none + loading="lazy", so the
+// browser skips it until it's shown.
+//
+// - Post images stay that way until the reader shows they might switch theme:
+//   pointing at, focusing or touching the theme toggle starts downloading the
+//   hidden halves, so the switch is usually instant without every reader paying
+//   for a second copy of every chart. (A switch with no warning, e.g. the OS
+//   changing theme, just loads them then.)
+// - The nav logo's hidden half is tiny and always on screen, so it's still
+//   fetched once the page has loaded and the browser is idle, off the critical
+//   path.
+function warm(selector: string) {
+  document.querySelectorAll<HTMLImageElement>(selector).forEach((img) => {
+    if (img.complete && img.naturalWidth) return; // already loaded
+    img.loading = "eager";
+    img.decode?.().catch(() => {});
+  });
+}
+
+const POST_HALVES = ".prose-content img.themed-light, .prose-content img.themed-dark";
+const OTHER_HALVES =
+  ":is(img.themed-light, img.themed-dark):not(.prose-content img)";
+
 function warmThemedImages(): () => void {
   let idleId: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const run = () => {
-    document
-      .querySelectorAll<HTMLImageElement>("img.themed-light, img.themed-dark")
-      .forEach((img) => {
-        if (img.complete && img.naturalWidth) return; // already loaded
-        img.loading = "eager";
-        img.decode?.().catch(() => {});
-      });
-  };
+  const runIdle = () => warm(OTHER_HALVES);
   const schedule = () => {
     if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(run, { timeout: 3000 });
+      idleId = window.requestIdleCallback(runIdle, { timeout: 3000 });
     } else {
-      timer = setTimeout(run, 1000);
+      timer = setTimeout(runIdle, 1000);
     }
   };
   if (document.readyState === "complete") schedule();
   else window.addEventListener("load", schedule, { once: true });
+
+  // Intent to switch: warm the post images' hidden halves.
+  const onIntent = (e: Event) => {
+    if (!(e.target as Element | null)?.closest?.("[data-theme-toggle]")) return;
+    warm(POST_HALVES);
+  };
+  const events = ["pointerover", "focusin", "touchstart"] as const;
+  events.forEach((t) => document.addEventListener(t, onIntent, { passive: true }));
+
   return () => {
     window.removeEventListener("load", schedule);
+    events.forEach((t) => document.removeEventListener(t, onIntent));
     if (idleId !== undefined) window.cancelIdleCallback?.(idleId);
     if (timer !== undefined) clearTimeout(timer);
   };
