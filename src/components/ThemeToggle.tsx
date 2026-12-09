@@ -32,8 +32,16 @@ export function ThemeToggle() {
     // (checkboxes, scrollbars) would otherwise stay on the old theme until a
     // navigation re-ran ThemeManager.
     document.documentElement.style.colorScheme = next ? "dark" : "light";
+    // Only remember a choice that differs from the device setting. Toggling
+    // back to match the device clears it, so the site goes back to following
+    // the device (including later OS light/dark switches) instead of being
+    // pinned to whatever was last clicked.
     try {
-      localStorage.setItem("theme", next ? "dark" : "light");
+      const deviceDark = window.matchMedia(
+        "(prefers-color-scheme: dark)",
+      ).matches;
+      if (next === deviceDark) localStorage.removeItem("theme");
+      else localStorage.setItem("theme", next ? "dark" : "light");
     } catch {
       // ignore
     }
