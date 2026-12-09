@@ -18,7 +18,8 @@ export const dynamic = "force-dynamic";
 // the first request per cache key pays that cost; repeat hits are served from
 // cache (well under the CPU limit) WITHOUT changing the on-domain URL. Callers
 // append `?v={brand_icon_version}`, so changing the mark gives a new cache key
-// and busts it automatically; the 1h max-age refreshes it otherwise.
+// and busts it automatically; the 1h max-age refreshes it otherwise. The light
+// and dark marks (`?variant=dark`) are separate cache keys.
 export async function GET(req: NextRequest): Promise<Response> {
   // caches.default exists only on the Workers runtime; in `next dev` (Node) it's
   // absent, so guard it and fall through to an uncached proxy locally.
@@ -32,12 +33,18 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const settings = await getSettings();
 
-  if (!settings.brand_icon_path) {
+  // ?variant=dark serves the dark-mode mark when one is uploaded; otherwise it
+  // falls back to the light mark, so a dark URL is always safe to emit.
+  const wantDark = req.nextUrl.searchParams.get("variant") === "dark";
+  const path =
+    (wantDark ? settings.brand_icon_dark_path : null) ?? settings.brand_icon_path;
+
+  if (!path) {
     return Response.redirect(`${SITE_URL}/brand/icon.svg`, 302);
   }
 
   const base = getSupabaseUrl();
-  const target = `${base}/storage/v1/object/public/${BRAND_BUCKET}/${settings.brand_icon_path}`;
+  const target = `${base}/storage/v1/object/public/${BRAND_BUCKET}/${path}`;
   const upstream = await fetch(target).catch(() => null);
   if (!upstream || !upstream.ok) {
     // Fall back to the committed default (still on-domain) if the proxy fails.
@@ -45,7 +52,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   const buf = await upstream.arrayBuffer();
-  const contentType = settings.brand_icon_path.toLowerCase().endsWith(".png")
+  const contentType = path.toLowerCase().endsWith(".png")
     ? "image/png"
     : "image/svg+xml";
   const response = new Response(buf, {

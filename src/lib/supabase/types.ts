@@ -706,6 +706,7 @@ export type Database = {
         Row: {
           auto_newsletter_include_authors: boolean
           auto_newsletter_on_publish: boolean
+          brand_icon_dark_path: string | null
           brand_icon_path: string | null
           brand_icon_version: number
           bulk_publish_sends_newsletter: boolean
@@ -733,6 +734,7 @@ export type Database = {
         Insert: {
           auto_newsletter_include_authors?: boolean
           auto_newsletter_on_publish?: boolean
+          brand_icon_dark_path?: string | null
           brand_icon_path?: string | null
           brand_icon_version?: number
           bulk_publish_sends_newsletter?: boolean
@@ -760,6 +762,7 @@ export type Database = {
         Update: {
           auto_newsletter_include_authors?: boolean
           auto_newsletter_on_publish?: boolean
+          brand_icon_dark_path?: string | null
           brand_icon_path?: string | null
           brand_icon_version?: number
           bulk_publish_sends_newsletter?: boolean

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getAdminContext } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { resolveBrandIcon } from "@/lib/brand";
+import { resolveBrandIcon, resolveBrandIconDark } from "@/lib/brand";
 import { getEffectiveTheme } from "@/lib/theme";
 import { BrandMarkEditor } from "@/components/BrandMarkEditor";
 
@@ -20,6 +20,7 @@ export default async function BrandSettingsPage() {
   return (
     <BrandMarkEditor
       currentUrl={resolveBrandIcon(settings)}
+      currentDarkUrl={resolveBrandIconDark(settings)}
       isCustom={settings.brand_icon_path !== null}
       lightBg={lightBg}
       darkBg={darkBg}

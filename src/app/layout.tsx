@@ -11,7 +11,7 @@ import { ScrollToTop } from "@/components/ScrollToTop";
 import { SessionProvider } from "@/components/SessionProvider";
 import { siteConfig } from "@/lib/site.config";
 import { getSettingsCached } from "@/lib/settings";
-import { brandLogoUrl, brandIconMimeType } from "@/lib/brand";
+import { brandLogoUrl, brandIconMimeType, hasDarkBrandIcon } from "@/lib/brand";
 import { getSiteIdentity } from "@/lib/identity";
 import { getFooterPages } from "@/lib/pages";
 import { resolveThemeStyles } from "@/lib/theme";
@@ -48,13 +48,29 @@ export async function generateMetadata(): Promise<Metadata> {
       template: identity.titleTemplate,
     },
     description: identity.description,
+    // With a dark mark, the favicon follows the DEVICE's color scheme: a tab
+    // can't see the site's own toggle. Chrome and Firefox honor `media`;
+    // Safari mostly ignores it and uses the light mark (and /favicon.ico).
     icons: {
-      icon: [
-        {
-          url: brandLogoUrl(settings),
-          type: brandIconMimeType(settings),
-        },
-      ],
+      icon: hasDarkBrandIcon(settings)
+        ? [
+            {
+              url: brandLogoUrl(settings),
+              type: brandIconMimeType(settings),
+              media: "(prefers-color-scheme: light)",
+            },
+            {
+              url: brandLogoUrl(settings, "dark"),
+              type: brandIconMimeType(settings, "dark"),
+              media: "(prefers-color-scheme: dark)",
+            },
+          ]
+        : [
+            {
+              url: brandLogoUrl(settings),
+              type: brandIconMimeType(settings),
+            },
+          ],
     },
     alternates: {
       canonical: "/",
@@ -91,6 +107,9 @@ export default async function RootLayout({
     getFooterPages(),
   ]);
   const brandIconUrl = brandLogoUrl(settings);
+  const brandIconDarkUrl = hasDarkBrandIcon(settings)
+    ? brandLogoUrl(settings, "dark")
+    : null;
   const themeCss = resolveThemeStyles(settings.theme_overrides);
   // Sentry browser Loader Script (client-side error capture). Inert unless the
   // loader URL is configured. Error-only config (no perf/replay) to stay within
@@ -168,7 +187,11 @@ export default async function RootLayout({
           Skip to content
         </a>
         <header className="border-b border-(--border)">
-          <SiteNav brandIconUrl={brandIconUrl} siteName={identity.name} />
+          <SiteNav
+            brandIconUrl={brandIconUrl}
+            brandIconDarkUrl={brandIconDarkUrl}
+            siteName={identity.name}
+          />
         </header>
         <main
           id="main-content"

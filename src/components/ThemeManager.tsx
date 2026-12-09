@@ -29,8 +29,9 @@ function applyStoredTheme() {
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-// Light/dark image pairs in posts (see src/lib/themed-image.ts) render both
-// images and CSS hides the off-theme one. That hidden one is display:none +
+// Light/dark image pairs in posts (see src/lib/themed-image.ts), and the nav
+// logo when a dark brand mark is set, render both images and CSS hides the
+// off-theme one. That hidden one is display:none +
 // loading="lazy", so it would only download on the reader's first toggle — a
 // visible blank/jump while it loads. Once the page has finished loading and the
 // browser is idle, switch the hidden halves to eager so they download (and
