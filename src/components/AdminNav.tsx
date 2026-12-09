@@ -21,7 +21,7 @@ type NavItem = {
 };
 
 const badgeClass =
-  "ml-1 rounded-full bg-(--accent) px-1.5 py-0.5 text-xs font-medium text-white";
+  "ml-1 rounded-full bg-(--button-bg) px-1.5 py-0.5 text-xs font-medium text-(--button-fg)";
 const linkClass = "text-(--muted) hover:underline";
 
 function badge(n: number) {

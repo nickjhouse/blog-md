@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const badgeClass =
-  "ml-1 rounded-full bg-(--accent) px-1.5 py-0.5 text-xs font-medium text-white";
+  "ml-1 rounded-full bg-(--button-bg) px-1.5 py-0.5 text-xs font-medium text-(--button-fg)";
 
 export function CommunityTabs({
   moderationCount,
