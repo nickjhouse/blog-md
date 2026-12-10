@@ -221,13 +221,20 @@ export function ImageViewer() {
   // Wheel events come in bursts, with momentum events trailing on after the
   // fingers lift. A burst is one gesture: its axis is fixed by its first
   // events, and it can move at most one picture. A pause of WHEEL_GAP ms ends
-  // the burst.
-  const wheel = useRef<{
-    t: number;
-    axis: "x" | "y" | null;
-    acc: number;
-    done: boolean;
-  }>({ t: 0, axis: null, acc: 0, done: false });
+  // the burst. macOS momentum runs on for a second or more, so a quick second
+  // swipe usually starts before that pause. It is spotted instead by the
+  // deltas: momentum only fades, so deltas that climb again after fading (or
+  // turn round) mean the fingers are swiping again.
+  const wheel = useRef({
+    t: 0,
+    axis: null as "x" | "y" | null,
+    acc: 0,
+    done: false,
+    dir: 0, // direction of the move this burst made
+    last: 0, // |deltaX| of the previous event
+    falls: 0, // events since the move where |deltaX| shrank
+    trough: Infinity, // smallest |deltaX| since the move
+  });
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -242,7 +249,11 @@ export function ImageViewer() {
       const dy = e.deltaY * unit;
       const w = wheel.current;
       const now = e.timeStamp || performance.now();
-      if (now - w.t > WHEEL_GAP) Object.assign(w, { axis: null, acc: 0, done: false });
+      const reset = () => Object.assign(w, { acc: 0, done: false, last: 0, falls: 0, trough: Infinity });
+      if (now - w.t > WHEEL_GAP) {
+        w.axis = null;
+        reset();
+      }
       w.t = now;
 
       const zoomBy = (delta: number) => {
@@ -269,11 +280,24 @@ export function ImageViewer() {
           setView((v) => ({ s: v.s, x: v.x - dx, y: v.y - dy }));
           return;
         }
-        if (w.done) return;
+        const ax = Math.abs(dx);
+        if (w.done) {
+          const reversed = Math.sign(dx) === -w.dir && ax > 2;
+          const rising = w.falls >= 3 && ax >= w.trough * 1.5 + 4;
+          if (!reversed && !rising) {
+            if (ax < w.last) w.falls++;
+            w.trough = Math.min(w.trough, ax);
+            w.last = ax;
+            return;
+          }
+          reset(); // a new swipe: count it from here
+        }
+        w.last = ax;
         w.acc += dx;
         if (Math.abs(w.acc) >= SWIPE) {
           w.done = true;
-          go(w.acc > 0 ? 1 : -1);
+          w.dir = Math.sign(w.acc);
+          go(w.dir);
         }
         return;
       }
