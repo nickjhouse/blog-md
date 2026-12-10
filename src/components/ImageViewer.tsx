@@ -223,17 +223,22 @@ export function ImageViewer() {
   // events, and it can move at most one picture. A pause of WHEEL_GAP ms ends
   // the burst. macOS momentum runs on for a second or more, so a quick second
   // swipe usually starts before that pause. It is spotted instead by the
-  // deltas: momentum only fades, so deltas that climb again after fading (or
-  // turn round) mean the fingers are swiping again.
+  // deltas: momentum fades to a slow tail, so a swipe's worth of clearly faster
+  // events after several slow ones (or a firm turn the other way) means the
+  // fingers are swiping again.
+  // Speed wobbles while the fingers are still moving must not count, so this
+  // only applies a little while after the last move (SWIPE_COOLDOWN).
   const wheel = useRef({
     t: 0,
     axis: null as "x" | "y" | null,
     acc: 0,
     done: false,
     dir: 0, // direction of the move this burst made
-    last: 0, // |deltaX| of the previous event
-    falls: 0, // events since the move where |deltaX| shrank
-    trough: Infinity, // smallest |deltaX| since the move
+    movedAt: 0, // when it made it
+    peak: 0, // largest |deltaX| since the move
+    lowRun: 0, // consecutive slow events (the fading tail) just before this one
+    lowMax: 0, // largest |deltaX| in that run
+    fresh: 0, // travel since the tail of events clearly faster than it
   });
 
   useEffect(() => {
@@ -241,6 +246,7 @@ export function ImageViewer() {
     if (!stage || !items) return;
     const WHEEL_GAP = 180;
     const SWIPE = 40; // px of sideways travel that counts as a swipe
+    const SWIPE_COOLDOWN = 300; // ms after a move before a new swipe can count
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       // Lines/pages (some mice) → roughly pixels.
@@ -249,7 +255,7 @@ export function ImageViewer() {
       const dy = e.deltaY * unit;
       const w = wheel.current;
       const now = e.timeStamp || performance.now();
-      const reset = () => Object.assign(w, { acc: 0, done: false, last: 0, falls: 0, trough: Infinity });
+      const reset = () => Object.assign(w, { acc: 0, done: false, peak: 0, lowRun: 0, lowMax: 0, fresh: 0 });
       if (now - w.t > WHEEL_GAP) {
         w.axis = null;
         reset();
@@ -282,21 +288,35 @@ export function ImageViewer() {
         }
         const ax = Math.abs(dx);
         if (w.done) {
-          const reversed = Math.sign(dx) === -w.dir && ax > 2;
-          const rising = w.falls >= 3 && ax >= w.trough * 1.5 + 4;
-          if (!reversed && !rising) {
-            if (ax < w.last) w.falls++;
-            w.trough = Math.min(w.trough, ax);
-            w.last = ax;
+          w.peak = Math.max(w.peak, ax);
+          const settled = now - w.movedAt >= SWIPE_COOLDOWN;
+          const reversed = settled && Math.sign(dx) === -w.dir && ax > 8;
+          const armed = settled && w.lowRun >= 4;
+          let carry = 0; // travel the new swipe has already made
+          if (armed && Math.sign(dx) === w.dir && ax >= w.lowMax * 1.5 + 4) {
+            w.fresh += ax;
+            if (w.fresh < SWIPE) return;
+            carry = w.dir * (w.fresh - ax);
+          } else if (!reversed) {
+            if (ax <= Math.max(w.peak * 0.35, 3)) {
+              w.lowRun++;
+              w.lowMax = Math.max(w.lowMax, ax);
+            } else if (!armed) {
+              // Still fast: the fingers (or early momentum) are still going.
+              // (Once armed, an in-between event is a new swipe speeding up.)
+              w.lowRun = 0;
+              w.lowMax = 0;
+            }
             return;
           }
           reset(); // a new swipe: count it from here
+          w.acc = carry;
         }
-        w.last = ax;
         w.acc += dx;
         if (Math.abs(w.acc) >= SWIPE) {
           w.done = true;
           w.dir = Math.sign(w.acc);
+          w.movedAt = now;
           go(w.dir);
         }
         return;
