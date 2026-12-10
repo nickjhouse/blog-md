@@ -16,7 +16,8 @@ import { scrollToSlide } from "@/components/GalleryStrip";
 //     swipe. The picture follows the finger (or mouse) while dragging, and the
 //     next one slides in from the side it came from.
 //   • Zoom: pinch, ctrl/⌘+scroll or plain scroll, double-tap/double-click, or
-//     the +/− buttons; drag to pan when zoomed.
+//     the +/− buttons; drag (or two-finger swipe on a trackpad) to pan when
+//     zoomed. A sideways two-finger trackpad swipe at 1× changes picture.
 //
 // Images the author wrapped in their own link keep navigating to that link.
 // Light/dark pairs open whichever half is showing.
@@ -204,23 +205,102 @@ export function ImageViewer() {
     return () => window.removeEventListener("keydown", onKey);
   }, [items, go, zoomTo, view.s]);
 
-  // Wheel zoom (non-passive, so the page behind never scrolls).
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+
+  // Wheel / trackpad (non-passive, so the page behind never scrolls).
+  //
+  //   • Pinch on a trackpad arrives as a wheel event with ctrlKey set (Chrome,
+  //     Firefox, Edge), the same as ctrl/⌘+scroll: zoom.
+  //   • A two-finger sideways swipe arrives as wheel events with deltaX. At 1×
+  //     in a gallery that moves one picture per swipe; when zoomed in it pans.
+  //   • Plain vertical scroll (mouse wheel) zooms, as before.
+  //
+  // Wheel events come in bursts, with momentum events trailing on after the
+  // fingers lift. A burst is one gesture: its axis is fixed by its first
+  // events, and it can move at most one picture. A pause of WHEEL_GAP ms ends
+  // the burst.
+  const wheel = useRef<{
+    t: number;
+    axis: "x" | "y" | null;
+    acc: number;
+    done: boolean;
+  }>({ t: 0, axis: null, acc: 0, done: false });
+
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !items) return;
+    const WHEEL_GAP = 180;
+    const SWIPE = 40; // px of sideways travel that counts as a swipe
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const [px, py] = centreOffset(e.clientX, e.clientY);
-      setView((v) => {
-        const ns = Math.min(MAX, Math.max(MIN, v.s * Math.exp(-e.deltaY * 0.002)));
-        if (ns === MIN) return { s: 1, x: 0, y: 0 };
-        const k = ns / v.s;
-        return { s: ns, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
-      });
+      // Lines/pages (some mice) → roughly pixels.
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stage.clientHeight : 1;
+      const dx = e.deltaX * unit;
+      const dy = e.deltaY * unit;
+      const w = wheel.current;
+      const now = e.timeStamp || performance.now();
+      if (now - w.t > WHEEL_GAP) Object.assign(w, { axis: null, acc: 0, done: false });
+      w.t = now;
+
+      const zoomBy = (delta: number) => {
+        const [px, py] = centreOffset(e.clientX, e.clientY);
+        setView((v) => {
+          const ns = Math.min(MAX, Math.max(MIN, v.s * Math.exp(-delta * 0.002)));
+          if (ns === MIN) return { s: 1, x: 0, y: 0 };
+          const k = ns / v.s;
+          return { s: ns, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+        });
+      };
+
+      if (e.ctrlKey) {
+        zoomBy(dy); // pinch, or ctrl/⌘+scroll
+        return;
+      }
+
+      if (!w.axis && Math.abs(dx) + Math.abs(dy) > 0.5) {
+        w.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      }
+
+      if (w.axis === "x") {
+        if (viewRef.current.s > 1) {
+          setView((v) => ({ s: v.s, x: v.x - dx, y: v.y - dy }));
+          return;
+        }
+        if (w.done) return;
+        w.acc += dx;
+        if (Math.abs(w.acc) >= SWIPE) {
+          w.done = true;
+          go(w.acc > 0 ? 1 : -1);
+        }
+        return;
+      }
+
+      if (w.axis === "y") zoomBy(dy);
+    };
+    // Safari reports trackpad pinch as gesture events instead of ctrl+wheel.
+    let gestureStart = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      gestureStart = viewRef.current.s;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale: number; clientX: number; clientY: number };
+      const [px, py] = centreOffset(g.clientX, g.clientY);
+      zoomTo(gestureStart * g.scale, px, py);
     };
     stage.addEventListener("wheel", onWheel, { passive: false });
-    return () => stage.removeEventListener("wheel", onWheel);
-  }, [items]);
+    stage.addEventListener("gesturestart", onGestureStart);
+    stage.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      stage.removeEventListener("wheel", onWheel);
+      stage.removeEventListener("gesturestart", onGestureStart);
+      stage.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, [items, go, zoomTo]);
 
   // Pointer gestures: pan (one finger/mouse when zoomed), pinch (two fingers),
   // swipe (one finger at 1×, galleries), double-tap to zoom.
