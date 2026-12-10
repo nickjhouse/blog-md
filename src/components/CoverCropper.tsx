@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useModalA11y } from "@/lib/use-modal-a11y";
+import { withIntrinsicSize } from "@/lib/svg-size";
 
 const clamp = (n: number, lo: number, hi: number) =>
   lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, n));
@@ -44,11 +45,29 @@ export function CoverCropper({
   const [cy, setCy] = useState(0.5);
   const [working, setWorking] = useState(false);
 
-  // Object URL for the selected file.
+  // Object URL for the selected file. An SVG is given an explicit pixel size
+  // first: one with only a viewBox (common) has no intrinsic size as an <img>,
+  // so it would measure 0×0 here and couldn't be drawn to the export canvas.
+  // The crop is exported as WebP either way, so the SVG itself is never stored.
   useEffect(() => {
-    const u = URL.createObjectURL(file);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
+    let u = "";
+    let cancelled = false;
+    const isSvg =
+      file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+    (async () => {
+      const src = isSvg
+        ? new Blob([withIntrinsicSize(await file.text().catch(() => ""))], {
+            type: "image/svg+xml",
+          })
+        : file;
+      if (cancelled) return;
+      u = URL.createObjectURL(src);
+      setUrl(u);
+    })();
+    return () => {
+      cancelled = true;
+      if (u) URL.revokeObjectURL(u);
+    };
   }, [file]);
 
   // Track the viewport's pixel size (responsive).
