@@ -43,19 +43,19 @@ export function ProfileForm({
     setUploading(true);
     setError(null);
     try {
-      const supabase = createClient();
-      const ext = file.name.includes(".") ? file.name.split(".").pop() : "webp";
-      const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("avatars")
-        .upload(path, file, {
-          cacheControl: "3600",
-          upsert: false,
-          contentType: file.type,
-        });
-      if (upErr) throw new Error(upErr.message);
-      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-      setAvatarUrl(data.publicUrl);
+      // Through our own API rather than browser-direct to Storage: a rejected
+      // direct upload comes back without CORS headers, so the browser shows
+      // only "NetworkError"/"Failed to fetch" instead of the reason.
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/account/avatar", { method: "POST", body });
+      const json = (await res.json().catch(() => null)) as
+        | { url?: string; error?: string }
+        | null;
+      if (!res.ok || !json?.url) {
+        throw new Error(json?.error || `Upload failed (HTTP ${res.status}).`);
+      }
+      setAvatarUrl(json.url);
       setSaved(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed.");

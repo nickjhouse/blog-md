@@ -27,3 +27,29 @@ export function svgDimensions(
   if (!(w > 0 && h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
   return { width: Math.round(w), height: Math.round(h) };
 }
+
+// Fallback edge for an SVG with no usable size (e.g. width="100%", no viewBox).
+const DEFAULT_SVG_EDGE = 512;
+
+/**
+ * The SVG text with explicit pixel width/height on its root <svg>, so the
+ * browser gives it an intrinsic size when it's loaded as an <img>. Without one
+ * (only a viewBox, or percentage sizes) naturalWidth/Height come back as 0 in
+ * some browsers and drawing it to a canvas fails, which breaks client-side
+ * cropping (avatar, cover). Keeps the viewBox, so the drawing scales; when the
+ * SVG has no viewBox either, a square fallback size is used.
+ */
+export function withIntrinsicSize(text: string): string {
+  const tag = text.match(/<svg\b[^>]*>/i)?.[0];
+  if (!tag) return text;
+  const dim = svgDimensions(text) ?? {
+    width: DEFAULT_SVG_EDGE,
+    height: DEFAULT_SVG_EDGE,
+  };
+  const stripped = tag.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*')/gi, "");
+  const sized = stripped.replace(
+    /^<svg\b/i,
+    `<svg width="${dim.width}" height="${dim.height}"`,
+  );
+  return text.replace(tag, () => sized);
+}
