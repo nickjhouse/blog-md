@@ -16,6 +16,7 @@ import { getSettingsCached } from "@/lib/settings";
 import { brandLogoUrl, brandIconMimeType, hasDarkBrandIcon } from "@/lib/brand";
 import { getSiteIdentity } from "@/lib/identity";
 import { getFooterPages } from "@/lib/pages";
+import { footerSocialLinks } from "@/lib/site-socials";
 import { resolveThemeStyles } from "@/lib/theme";
 import { ThemeManager } from "@/components/ThemeManager";
 import { SUPABASE_CONFIG_INLINED } from "@/lib/supabase/env";
@@ -112,6 +113,7 @@ export default async function RootLayout({
   const brandIconDarkUrl = hasDarkBrandIcon(settings)
     ? brandLogoUrl(settings, "dark")
     : null;
+  const socialLinks = footerSocialLinks(settings.social_links);
   const themeCss = resolveThemeStyles(settings.theme_overrides);
   // Sentry browser Loader Script (client-side error capture). Inert unless the
   // loader URL is configured. Error-only config (no perf/replay) to stay within
@@ -208,7 +210,38 @@ export default async function RootLayout({
           <div className="max-w-sm">
             <NewsletterSignup />
           </div>
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-(--border) pt-4">
+          {socialLinks.length > 0 ? (
+            <ul
+              aria-label="Social links"
+              className="mt-8 flex flex-wrap items-center gap-4"
+            >
+              {socialLinks.map((s) => (
+                <li key={s.key}>
+                  <a
+                    href={s.url}
+                    target="_blank"
+                    rel="me noopener noreferrer"
+                    aria-label={s.label}
+                    title={s.label}
+                    className="block hover:text-(--foreground)"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d={s.path} />
+                    </svg>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div
+            className={`${socialLinks.length > 0 ? "mt-4" : "mt-8"} flex flex-wrap items-center justify-between gap-3 border-t border-(--border) pt-4`}
+          >
             <span>
               © {new Date().getFullYear()} {identity.name}
             </span>

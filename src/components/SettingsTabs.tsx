@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 const TABS: { label: string; href: string; enabled: boolean }[] = [
   { label: "Identity", href: "/admin/settings/identity", enabled: true },
   { label: "Brand mark", href: "/admin/settings/brand", enabled: true },
+  { label: "Social links", href: "/admin/settings/socials", enabled: true },
   { label: "Theme", href: "/admin/settings/theme", enabled: true },
   { label: "Comments", href: "/admin/settings/comments", enabled: true },
   { label: "Sign-in", href: "/admin/settings/sign-in", enabled: true },

@@ -56,4 +56,8 @@ export const MIGRATIONS: readonly BundledMigration[] = [
     name: "0013_brand_icon_dark",
     sql: "-- Optional dark-mode version of the brand mark (Settings → Brand mark).\n--\n-- Null = no dark version: the nav logo and favicon use the light mark in both\n-- themes, exactly as before. When set, the nav logo swaps with the site's\n-- light/dark toggle and the favicon follows the device's color scheme. The\n-- file lives in the \"brand\" storage bucket next to the light mark.\nalter table public.site_settings\n  add column if not exists brand_icon_dark_path text;\n\nupdate public.site_settings set schema_version = greatest(schema_version, 13);\n",
   },
+  {
+    name: "0014_site_social_links",
+    sql: "-- Site-wide social profile links (Settings → Social links), shown as icons in\n-- the footer. One jsonb object keyed by network (\"threads\", \"instagram\", \"x\",\n-- \"reddit\", \"bluesky\", \"mastodon\", \"tiktok\", \"youtube\"); only filled-in links\n-- are stored, and an empty object means no icons are shown.\nalter table public.site_settings\n  add column if not exists social_links jsonb not null default '{}'::jsonb;\n\nupdate public.site_settings set schema_version = greatest(schema_version, 14);\n",
+  },
 ];

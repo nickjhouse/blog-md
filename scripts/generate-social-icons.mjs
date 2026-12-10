@@ -14,6 +14,10 @@ import {
   siGithub,
   siMastodon,
   siLinkedin,
+  siThreads,
+  siInstagram,
+  siTiktok,
+  siYoutube,
 } from "simple-icons";
 
 const ICONS = {
@@ -24,6 +28,10 @@ const ICONS = {
   github: siGithub,
   mastodon: siMastodon,
   linkedin: siLinkedin,
+  threads: siThreads,
+  instagram: siInstagram,
+  tiktok: siTiktok,
+  youtube: siYoutube,
 };
 
 const body = Object.entries(ICONS)

@@ -728,6 +728,7 @@ export type Database = {
           site_description: string | null
           site_locale: string | null
           site_name: string | null
+          social_links: Json
           theme_default: Json
           theme_overrides: Json
         }
@@ -756,6 +757,7 @@ export type Database = {
           site_description?: string | null
           site_locale?: string | null
           site_name?: string | null
+          social_links?: Json
           theme_default?: Json
           theme_overrides?: Json
         }
@@ -784,6 +786,7 @@ export type Database = {
           site_description?: string | null
           site_locale?: string | null
           site_name?: string | null
+          social_links?: Json
           theme_default?: Json
           theme_overrides?: Json
         }
