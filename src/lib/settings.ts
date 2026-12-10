@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { parseSiteSocials, type SiteSocialLinks } from "@/lib/site-socials";
 
 export type SiteSettings = {
   require_comment_approval: boolean;
@@ -37,6 +38,8 @@ export type SiteSettings = {
   newsletter_prompt_redisplay_days: number;
   // Built-in Contact page on/off (form route + footer link + sitemap entry).
   contact_enabled: boolean;
+  // Site-wide social profile links shown as footer icons; {} = none shown.
+  social_links: SiteSocialLinks;
 };
 
 export type NewsletterPromptTrigger = "off" | "scroll" | "time" | "exit";
@@ -72,6 +75,7 @@ const DEFAULT_SETTINGS: SiteSettings = {
   newsletter_prompt_delay_seconds: 30,
   newsletter_prompt_redisplay_days: 30,
   contact_enabled: true,
+  social_links: {},
 };
 
 // PostgREST / Postgres codes meaning "that column isn't there".
@@ -88,21 +92,37 @@ const MISSING_COLUMN = new Set(["PGRST204", "42703"]);
 // install) is still fine — only actual read errors throw.
 export async function getSettingsStrict(): Promise<SiteSettings> {
   const admin = createAdminClient();
-  // brand_icon_dark_path came in migration 0013. Until the admin runs that
-  // database update the column is missing, and asking for it would fail the
-  // whole read (and drop every setting to its default). So on a missing-column
-  // error, read again without it: the site keeps working with a light-only mark.
+  // Columns added by later migrations (0013 brand_icon_dark_path, 0014
+  // social_links). Until the admin runs that database update a column is
+  // missing, and asking for it would fail the whole read (and drop every
+  // setting to its default). So on a missing-column error, read again without
+  // them: the site keeps working with a light-only mark and no footer socials.
   const COLUMNS =
     "require_comment_approval, notify_on_comment, rate_limit_seconds, max_links_per_comment, brand_icon_path, brand_icon_version, site_name, site_description, contact_email, site_locale, theme_overrides, theme_default, auto_newsletter_on_publish, auto_newsletter_include_authors, home_intro, home_intro_enabled, bulk_publish_sends_newsletter, newsletter_prompt_trigger, newsletter_prompt_scroll_pct, newsletter_prompt_delay_seconds, newsletter_prompt_redisplay_days, contact_enabled" as const;
   const first = await admin
     .from("site_settings")
-    .select(`${COLUMNS}, brand_icon_dark_path`)
+    .select(`${COLUMNS}, brand_icon_dark_path, social_links`)
     .eq("id", true)
     .maybeSingle();
-  let data: Omit<NonNullable<typeof first.data>, "brand_icon_dark_path"> & {
+  let data: Omit<
+    NonNullable<typeof first.data>,
+    "brand_icon_dark_path" | "social_links"
+  > & {
     brand_icon_dark_path?: string | null;
+    social_links?: unknown;
   } | null = first.data;
   let error = first.error;
+  if (error && MISSING_COLUMN.has(error.code ?? "")) {
+    // Keep brand_icon_dark_path if only social_links is missing (0013 run,
+    // 0014 not yet).
+    const mid = await admin
+      .from("site_settings")
+      .select(`${COLUMNS}, brand_icon_dark_path`)
+      .eq("id", true)
+      .maybeSingle();
+    data = mid.data;
+    error = mid.error;
+  }
   if (error && MISSING_COLUMN.has(error.code ?? "")) {
     const retry = await admin
       .from("site_settings")
@@ -142,6 +162,7 @@ export async function getSettingsStrict(): Promise<SiteSettings> {
     newsletter_prompt_redisplay_days:
       data?.newsletter_prompt_redisplay_days ?? 30,
     contact_enabled: data?.contact_enabled ?? true,
+    social_links: parseSiteSocials(data?.social_links),
   };
 }
 
